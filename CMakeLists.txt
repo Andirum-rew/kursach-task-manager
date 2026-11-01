@@ -73,3 +73,18 @@ target_include_directories(search_edge_cases_test PRIVATE
 )
 
 add_test(NAME search_edge_cases_test COMMAND search_edge_cases_test)
+
+add_executable(storage_edge_cases_test
+    src/storage.cpp
+    tests/storage_edge_cases_test.cpp
+)
+
+target_include_directories(storage_edge_cases_test PRIVATE
+    include
+    third_party
+)
+
+add_test(
+    NAME storage_edge_cases_test
+    COMMAND storage_edge_cases_test
+)
