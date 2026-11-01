@@ -52,3 +52,24 @@ add_executable(filters_test
 target_include_directories(filters_test PRIVATE
     include
 )
+
+# Enable CTest
+enable_testing()
+
+# Register tests
+add_test(NAME storage_test COMMAND storage_test)
+add_test(NAME search_test COMMAND search_test)
+add_test(NAME sorting_test COMMAND sorting_test)
+add_test(NAME filters_test COMMAND filters_test)
+
+add_executable(search_edge_cases_test
+    src/task.cpp
+    src/search.cpp
+    tests/search_edge_cases_test.cpp
+)
+
+target_include_directories(search_edge_cases_test PRIVATE
+    include
+)
+
+add_test(NAME search_edge_cases_test COMMAND search_edge_cases_test)
