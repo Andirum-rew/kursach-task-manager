@@ -88,6 +88,10 @@ void removeTestFiles() {
     std::remove("edge_bad_status.csv");
     std::remove("edge_duplicate.csv");
     std::remove("edge_quoted.csv");
+    std::remove("edge_multiline.csv");
+    std::remove("edge_bad_quote_after.csv");
+    std::remove("edge_bad_quote_inside.csv");
+    std::remove("edge_unclosed_quote.csv");
 
     std::remove("edge_empty.json");
     std::remove("edge_bad_json.json");
@@ -402,6 +406,123 @@ void testCSV() {
 }
 
 // --------------------------------------------------
+// 2.1. Дополнительная проверка CSV
+// --------------------------------------------------
+
+void testCSVMultilineAndQuotes() {
+    std::cout << "\n=== CSV MULTILINE AND QUOTES TESTS ===\n";
+
+    std::string error;
+
+    // ----------------------------------------------
+    // 1. Переносы строк внутри названия задачи
+    // ----------------------------------------------
+
+    const std::string multilineName =
+        "Prepare coursework\n"
+        "Check the code\n"
+        "Submit the report";
+
+    std::vector<Task> originalTasks = {
+        makeTask(
+            20,
+            multilineName,
+            3,
+            false,
+            "2026-12-15"
+        )
+    };
+
+    bool saved = saveTasksToCSV(
+        originalTasks,
+        "edge_multiline.csv",
+        error
+    );
+
+    check(
+        saved,
+        "CSV with multiline task name saved"
+    );
+
+    std::vector<Task> loadedTasks;
+
+    bool loaded = loadTasksFromCSV(
+        "edge_multiline.csv",
+        loadedTasks,
+        error
+    );
+
+    check(
+        loaded,
+        "CSV with multiline task name loaded"
+    );
+
+    check(
+        sameTasks(originalTasks, loadedTasks),
+        "CSV preserves line breaks inside task name"
+    );
+
+    // ----------------------------------------------
+    // 2. Текст после закрывающей кавычки
+    // ----------------------------------------------
+
+    writeFile(
+        "edge_bad_quote_after.csv",
+        "id,name,priority,status,deadline\n"
+        "1,\"Task\"extra,3,false,2026-11-15\n"
+    );
+
+    std::vector<Task> tasks;
+
+    check(
+        !loadTasksFromCSV(
+            "edge_bad_quote_after.csv",
+            tasks,
+            error
+        ),
+        "Text after closing quote rejected"
+    );
+
+    // ----------------------------------------------
+    // 3. Кавычки внутри незаключенного в кавычки поля
+    // ----------------------------------------------
+
+    writeFile(
+        "edge_bad_quote_inside.csv",
+        "id,name,priority,status,deadline\n"
+        "1,Task \"A\",3,false,2026-11-15\n"
+    );
+
+    check(
+        !loadTasksFromCSV(
+            "edge_bad_quote_inside.csv",
+            tasks,
+            error
+        ),
+        "Unexpected quote inside unquoted field rejected"
+    );
+
+    // ----------------------------------------------
+    // 4. Незакрытая кавычка
+    // ----------------------------------------------
+
+    writeFile(
+        "edge_unclosed_quote.csv",
+        "id,name,priority,status,deadline\n"
+        "1,\"Task,3,false,2026-11-15\n"
+    );
+
+    check(
+        !loadTasksFromCSV(
+            "edge_unclosed_quote.csv",
+            tasks,
+            error
+        ),
+        "Unclosed quote rejected"
+    );
+}
+
+// --------------------------------------------------
 // 3. Проверка JSON
 // --------------------------------------------------
 
@@ -590,7 +711,7 @@ int main() {
     testCSV();
     testJSON();
     testRoundTrip();
-
+    
     removeTestFiles();
 
     std::cout << "\n================================\n";

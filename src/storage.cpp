@@ -95,46 +95,109 @@ bool parseInt(const std::string& str, int& value) {
     }
 }
 
-// Разбирает одну CSV-строку на поля.
-// Поддерживает запятые и кавычки внутри полей.
-bool parseCSVLine(const std::string& line,
-                  std::vector<std::string>& fields) {
+// Читает одну CSV-запись из потока.
+// Запись может занимать несколько физических строк,
+// если перенос строки находится внутри кавычек.
+bool readCSVRecord(
+    std::istream& input,
+    std::vector<std::string>& fields,
+    bool& malformed
+) {
     fields.clear();
+    malformed = false;
 
     std::string field;
+
     bool insideQuotes = false;
+    bool afterClosingQuote = false;
+    bool hasAnyChar = false;
 
-    for (size_t i = 0; i < line.size(); ++i) {
-        char c = line[i];
+    char c;
 
-        if (c == '"') {
-            if (insideQuotes && i + 1 < line.size() &&
-                line[i + 1] == '"') {
+    while (input.get(c)) {
+        hasAnyChar = true;
+
+        // Мы находимся внутри поля в кавычках
+        if (insideQuotes) {
+            if (c == '"') {
                 // Две кавычки подряд означают одну кавычку в тексте
-                field += '"';
-                ++i;
+                if (input.peek() == '"') {
+                    input.get(c);
+                    field += '"';
+                }
+                else {
+                    // Закрываем поле
+                    insideQuotes = false;
+                    afterClosingQuote = true;
+                }
             }
             else {
-                insideQuotes = !insideQuotes;
+                // Внутри кавычек разрешены запятые и переносы строк
+                field += c;
             }
         }
-        else if (c == ',' && !insideQuotes) {
-            fields.push_back(field);
-            field.clear();
+
+        // Кавычка уже закрыта.
+        // После неё разрешены только запятая или конец записи.
+        else if (afterClosingQuote) {
+            if (c == ',') {
+                fields.push_back(field);
+                field.clear();
+                afterClosingQuote = false;
+            }
+            else if (c == '\n') {
+                fields.push_back(field);
+                return true;
+            }
+            else {
+                malformed = true;
+                return false;
+            }
         }
+
+        // Обычное поле без кавычек
         else {
-            field += c;
+            if (c == '"') {
+                // Кавычка может открывать поле только в его начале
+                if (!field.empty()) {
+                    malformed = true;
+                    return false;
+                }
+
+                insideQuotes = true;
+            }
+            else if (c == ',') {
+                fields.push_back(field);
+                field.clear();
+            }
+            else if (c == '\n') {
+                fields.push_back(field);
+                return true;
+            }
+            else {
+                field += c;
+            }
         }
     }
 
-    // Незакрытая кавычка — ошибка формата
+    // Проверяем состояние при достижении конца файла
+
     if (insideQuotes) {
+        malformed = true;
+        return false;
+    }
+
+    // Если файл закончился до чтения каких-либо символов,
+    // новых записей больше нет.
+    if (!hasAnyChar) {
         return false;
     }
 
     fields.push_back(field);
     return true;
 }
+
+
 
 // Подготавливает текстовое поле для записи в CSV
 std::string escapeCSV(const std::string& value) {
@@ -218,6 +281,7 @@ bool validateTasks(const std::vector<Task>& tasks,
     return true;
 }
 
+
 // --------------------------------------------------
 // Загрузка задач из CSV
 // --------------------------------------------------
@@ -233,34 +297,45 @@ bool loadTasksFromCSV(const std::string& path,
     }
 
     std::vector<Task> loadedTasks;
-    std::string line;
     std::vector<std::string> fields;
-    int lineNumber = 0;
 
+    int recordNumber = 0;
+    bool malformed = false;
+
+    // --------------------------------------------------
     // Проверяем заголовок
-    if (!std::getline(file, line)) {
-        error = "CSV-файл пуст.";
+    // --------------------------------------------------
+
+    if (!readCSVRecord(file, fields, malformed)) {
+        if (malformed) {
+            error = "Некорректный заголовок CSV.";
+        }
+        else {
+            error = "CSV-файл пуст.";
+        }
+
         return false;
     }
 
-    ++lineNumber;
+    ++recordNumber;
 
-    // Убираем BOM, если файл сохранён в UTF-8 с BOM
-    if (line.size() >= 3 &&
-        static_cast<unsigned char>(line[0]) == 0xEF &&
-        static_cast<unsigned char>(line[1]) == 0xBB &&
-        static_cast<unsigned char>(line[2]) == 0xBF) {
-        line.erase(0, 3);
-    }
-
-    if (!parseCSVLine(line, fields) || fields.size() != 5) {
-        error = "Некорректный заголовок CSV.";
-        return false;
+    // Убираем UTF-8 BOM из первого поля заголовка
+    if (!fields.empty() &&
+        fields[0].size() >= 3 &&
+        static_cast<unsigned char>(fields[0][0]) == 0xEF &&
+        static_cast<unsigned char>(fields[0][1]) == 0xBB &&
+        static_cast<unsigned char>(fields[0][2]) == 0xBF) {
+        fields[0].erase(0, 3);
     }
 
     const std::vector<std::string> expectedHeader = {
         "id", "name", "priority", "status", "deadline"
     };
+
+    if (fields.size() != expectedHeader.size()) {
+        error = "Некорректный заголовок CSV.";
+        return false;
+    }
 
     for (size_t i = 0; i < expectedHeader.size(); ++i) {
         if (trim(fields[i]) != expectedHeader[i]) {
@@ -270,36 +345,57 @@ bool loadTasksFromCSV(const std::string& path,
         }
     }
 
-    // Читаем строки с задачами
-    while (std::getline(file, line)) {
-        ++lineNumber;
+    // --------------------------------------------------
+    // Читаем записи с задачами
+    // --------------------------------------------------
 
-        if (trim(line).empty()) {
+    while (true) {
+        malformed = false;
+
+        if (!readCSVRecord(file, fields, malformed)) {
+            if (malformed) {
+                error = "Некорректный формат CSV около записи " +
+                        std::to_string(recordNumber + 1) + ".";
+                return false;
+            }
+
+            // Достигнут конец файла
+            break;
+        }
+
+        ++recordNumber;
+
+        // Пропускаем пустые строки
+        if (fields.size() == 1 && trim(fields[0]).empty()) {
             continue;
         }
 
-        if (!parseCSVLine(line, fields) || fields.size() != 5) {
-            error = "Ошибка формата CSV в строке " +
-                    std::to_string(lineNumber) + ".";
+        if (fields.size() != 5) {
+            error = "Ошибка формата CSV в записи " +
+                    std::to_string(recordNumber) + ".";
             return false;
         }
 
         Task task;
 
+        // ID
         if (!parseInt(fields[0], task.id)) {
-            error = "Некорректный ID в строке " +
-                    std::to_string(lineNumber) + ".";
+            error = "Некорректный ID в записи " +
+                    std::to_string(recordNumber) + ".";
             return false;
         }
 
+        // Название
         task.name = fields[1];
 
+        // Приоритет
         if (!parseInt(fields[2], task.priority)) {
-            error = "Некорректный приоритет в строке " +
-                    std::to_string(lineNumber) + ".";
+            error = "Некорректный приоритет в записи " +
+                    std::to_string(recordNumber) + ".";
             return false;
         }
 
+        // Статус
         std::string status = trim(fields[3]);
 
         if (status == "true") {
@@ -309,32 +405,42 @@ bool loadTasksFromCSV(const std::string& path,
             task.status = false;
         }
         else {
-            error = "Статус должен быть true или false. Строка " +
-                    std::to_string(lineNumber) + ".";
+            error = "Статус должен быть true или false. Запись " +
+                    std::to_string(recordNumber) + ".";
             return false;
         }
 
+        // Дата
         task.deadline = trim(fields[4]);
 
+        // Проверяем корректность задачи
         if (!validateTask(task, error)) {
-            error = "Ошибка в строке " + std::to_string(lineNumber) +
-                    ": " + error;
+            error = "Ошибка в записи " +
+                    std::to_string(recordNumber) + ": " + error;
             return false;
         }
 
         loadedTasks.push_back(task);
     }
 
+    // --------------------------------------------------
+    // Проверяем весь список
+    // --------------------------------------------------
+
     if (!validateTasks(loadedTasks, error)) {
         return false;
     }
 
-    // Заменяем текущий список только после успешной проверки
+    // Заменяем существующий список только после
+    // успешного завершения всех проверок
     tasks = std::move(loadedTasks);
 
     error.clear();
     return true;
 }
+
+
+
 
 // --------------------------------------------------
 // Загрузка задач из JSON
