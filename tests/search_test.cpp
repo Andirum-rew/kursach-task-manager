@@ -13,55 +13,9 @@ int main() {
         {4, "Read mathematics book", 4, false, "2026-12-01"}
     };
 
+    int index = -1;
+    
     std::cout << "=== SEARCH MODULE TEST ===\n\n";
-
-    // Test 1: Linear search
-    int index = linearSearchById(tasks, 8);
-
-    if (index != -1 && tasks[index].name == "Learn C++") {
-        std::cout << "[OK] Linear search\n";
-    }
-    else {
-        std::cout << "[ERROR] Linear search\n";
-        return 1;
-    }
-
-    // Test 2: Missing ID
-    if (linearSearchById(tasks, 100) == -1) {
-        std::cout << "[OK] Linear search: missing ID\n";
-    }
-    else {
-        std::cout << "[ERROR] Missing ID\n";
-        return 1;
-    }
-
-    // Test 3: Binary search
-    std::vector<Task> sortedTasks = {
-        {1, "Finish C++ project", 1, true, "2026-11-25"},
-        {2, "Prepare physics report", 3, false, "2026-11-10"},
-        {4, "Read mathematics book", 4, false, "2026-12-01"},
-        {5, "Learn Python", 2, false, "2026-11-15"},
-        {8, "Learn C++", 1, false, "2026-11-20"}
-    };
-
-    index = binarySearchById(sortedTasks, 5);
-
-    if (index != -1 && sortedTasks[index].name == "Learn Python") {
-        std::cout << "[OK] Binary search\n";
-    }
-    else {
-        std::cout << "[ERROR] Binary search\n";
-        return 1;
-    }
-
-    // Test 4: Binary search with missing ID
-    if (binarySearchById(sortedTasks, 100) == -1) {
-        std::cout << "[OK] Binary search: missing ID\n";
-    }
-    else {
-        std::cout << "[ERROR] Binary search: missing ID\n";
-        return 1;
-    }
 
     // Test 5: Search by name
     std::vector<Task> found = searchTasksByName(tasks, "c++");
@@ -93,6 +47,66 @@ int main() {
     }
     else {
         std::cout << "[ERROR] Empty query\n";
+        return 1;
+    }
+
+        // Test 8: Binary search by full task name.
+    // Список отсортирован по названию.
+    std::vector<Task> tasksByName = {
+        {1, "Finish C++ project", 1, true, "2026-11-25"},
+        {8, "Learn C++", 1, false, "2026-11-20"},
+        {5, "Learn Python", 2, false, "2026-11-15"},
+        {2, "Prepare physics report", 3, false, "2026-11-10"},
+        {4, "Read mathematics book", 4, false, "2026-12-01"}
+    };
+
+    index = binarySearchByName(
+        tasksByName,
+        "Prepare physics report"
+    );
+
+    if (index != -1 &&
+        tasksByName[index].id == 2) {
+        std::cout << "[OK] Binary search by name\n";
+    }
+    else {
+        std::cout << "[ERROR] Binary search by name\n";
+        return 1;
+    }
+
+    // Test 9: Binary search without case sensitivity.
+    index = binarySearchByName(
+        tasksByName,
+        "LEARN PYTHON"
+    );
+
+    if (index != -1 &&
+        tasksByName[index].id == 5) {
+        std::cout << "[OK] Binary search by name: case-insensitive\n";
+    }
+    else {
+        std::cout << "[ERROR] Binary search: case-insensitive\n";
+        return 1;
+    }
+
+    // Test 10: Binary search with missing name.
+    if (binarySearchByName(
+        tasksByName,
+        "Unknown task"
+    ) == -1) {
+        std::cout << "[OK] Binary search by name: missing task\n";
+    }
+    else {
+        std::cout << "[ERROR] Binary search: missing task\n";
+        return 1;
+    }
+
+    // Test 11: Binary search with empty name.
+    if (binarySearchByName(tasksByName, "") == -1) {
+        std::cout << "[OK] Binary search by name: empty query\n";
+    }
+    else {
+        std::cout << "[ERROR] Binary search: empty query\n";
         return 1;
     }
 

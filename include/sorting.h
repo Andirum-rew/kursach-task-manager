@@ -29,3 +29,10 @@ void mergeSort(
     std::vector<Task>& tasks,
     SortField field
 );
+
+
+// Get N tasks with the highest priority using full sorting.
+std::vector<Task> getTopNByPriority(
+    const std::vector<Task>& tasks,
+    int n
+);

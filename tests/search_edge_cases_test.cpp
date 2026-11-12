@@ -2,6 +2,7 @@
 #include "search.h"
 
 #include <iostream>
+#include <string>
 #include <vector>
 
 int main() {
@@ -10,6 +11,7 @@ int main() {
     int passed = 0;
     int failed = 0;
 
+    // Вспомогательная функция для проверки результатов.
     auto check = [&](const std::string& name, bool condition) {
         if (condition) {
             std::cout << "[OK] " << name << '\n';
@@ -21,36 +23,35 @@ int main() {
         }
     };
 
-    // 1. Пустой список
+    // 1. Пустой список.
     std::vector<Task> emptyTasks;
 
     check("Linear search in empty vector",
-        linearSearchById(emptyTasks, 1) == -1);
-
-    check("Binary search in empty vector",
-        binarySearchById(emptyTasks, 1) == -1);
-
-    check("Name search in empty vector",
         searchTasksByName(emptyTasks, "C++").empty());
 
-    // 2. Список из одной задачи
+    check("Binary search in empty vector",
+        binarySearchByName(emptyTasks, "Learn C++") == -1);
+
+    // 2. Список из одной задачи.
     std::vector<Task> oneTask = {
         {10, "Learn C++", 1, false, "2026-12-01"}
     };
 
+    // Линейный поиск.
     check("Linear search: one element found",
-        linearSearchById(oneTask, 10) == 0);
+        searchTasksByName(oneTask, "C++").size() == 1);
 
     check("Linear search: one element missing",
-        linearSearchById(oneTask, 20) == -1);
+        searchTasksByName(oneTask, "Python").empty());
 
+    // Бинарный поиск.
     check("Binary search: one element found",
-        binarySearchById(oneTask, 10) == 0);
+        binarySearchByName(oneTask, "Learn C++") == 0);
 
     check("Binary search: one element missing",
-        binarySearchById(oneTask, 20) == -1);
+        binarySearchByName(oneTask, "Learn Python") == -1);
 
-    // 3. Первый и последний элементы
+    // 3. Проверка поиска по части названия.
     std::vector<Task> tasks = {
         {1, "First task", 1, false, "2026-11-01"},
         {5, "Second task", 2, false, "2026-11-02"},
@@ -58,22 +59,49 @@ int main() {
     };
 
     check("Linear search: first element",
-        linearSearchById(tasks, 1) == 0);
+        searchTasksByName(tasks, "First").size() == 1);
 
     check("Linear search: last element",
-        linearSearchById(tasks, 10) == 2);
+        searchTasksByName(tasks, "Last").size() == 1);
+
+    check("Linear search: missing name",
+        searchTasksByName(tasks, "Unknown").empty());
+
+    // 4. Бинарный поиск.
+    // ВАЖНО: список заранее отсортирован по названию.
+    std::vector<Task> sortedTasks = {
+        {1, "First task", 1, false, "2026-11-01"},
+        {10, "Last task", 3, false, "2026-11-03"},
+        {5, "Second task", 2, false, "2026-11-02"}
+    };
 
     check("Binary search: first element",
-        binarySearchById(tasks, 1) == 0);
+        binarySearchByName(sortedTasks, "First task") == 0);
+
+    check("Binary search: middle element",
+        binarySearchByName(sortedTasks, "Last task") == 1);
 
     check("Binary search: last element",
-        binarySearchById(tasks, 10) == 2);
+        binarySearchByName(sortedTasks, "Second task") == 2);
 
-    // 4. Несуществующий ID
-    check("Binary search: missing middle ID",
-        binarySearchById(tasks, 7) == -1);
+    check("Binary search: missing name",
+        binarySearchByName(sortedTasks, "Unknown task") == -1);
 
-    // Итог
+    // 5. Проверка регистра.
+    check("Linear search: case-insensitive",
+        searchTasksByName(tasks, "FIRST").size() == 1);
+
+    check("Binary search: case-insensitive",
+        binarySearchByName(sortedTasks, "FIRST TASK") == 0);
+
+    // 6. Проверка пустого запроса.
+    check("Linear search: empty query",
+        searchTasksByName(tasks, "").empty());
+
+    check("Binary search: empty query",
+        binarySearchByName(sortedTasks, "") == -1);
+
+    // Итог.
     std::cout << "\nPassed: " << passed << '\n';
     std::cout << "Failed: " << failed << '\n';
 

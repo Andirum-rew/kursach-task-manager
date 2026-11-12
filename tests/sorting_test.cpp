@@ -86,6 +86,77 @@ bool testAlgorithm(
 }
 
 
+bool testTopNByPriority() {
+    std::cout << "\n=== TOP-N TESTS ===\n";
+
+    std::vector<Task> tasks = createTestTasks();
+
+    // Save the original list to check that it is not modified.
+    std::vector<Task> originalTasks = tasks;
+
+    // Test 1: Get the 3 highest-priority tasks.
+    std::vector<Task> top3 = getTopNByPriority(tasks, 3);
+
+    if (top3.size() != 3) {
+        std::cout << "[ERROR] Top-3 returned wrong number of tasks\n";
+        return false;
+    }
+
+    // Expected order:
+    // Priority 1: ID 1, ID 8
+    // Priority 2: ID 5
+    if (top3[0].id != 1 ||
+        top3[1].id != 8 ||
+        top3[2].id != 5) {
+        std::cout << "[ERROR] Top-3 priority order is incorrect\n";
+        return false;
+    }
+
+    std::cout << "[OK] Top-3 priority tasks\n";
+
+    // Test 2: N is greater than the number of tasks.
+    std::vector<Task> topAll = getTopNByPriority(tasks, 100);
+
+    if (topAll.size() != tasks.size()) {
+        std::cout << "[ERROR] Top-N with large N failed\n";
+        return false;
+    }
+
+    std::cout << "[OK] N greater than task count\n";
+
+    // Test 3: N = 0.
+    std::vector<Task> topZero = getTopNByPriority(tasks, 0);
+
+    if (!topZero.empty()) {
+        std::cout << "[ERROR] N = 0 should return an empty vector\n";
+        return false;
+    }
+
+    std::cout << "[OK] N = 0\n";
+
+    // Test 4: Negative N.
+    std::vector<Task> topNegative = getTopNByPriority(tasks, -1);
+
+    if (!topNegative.empty()) {
+        std::cout << "[ERROR] Negative N should return an empty vector\n";
+        return false;
+    }
+
+    std::cout << "[OK] Negative N\n";
+
+    // Test 5: Original vector must remain unchanged.
+    for (int i = 0; i < static_cast<int>(tasks.size()); i++) {
+        if (tasks[i].id != originalTasks[i].id) {
+            std::cout << "[ERROR] Original tasks were modified\n";
+            return false;
+        }
+    }
+
+    std::cout << "[OK] Original vector remains unchanged\n";
+
+    return true;
+}
+
 int main() {
     std::cout << "=== SORTING MODULE TEST ===\n\n";
 
@@ -110,7 +181,12 @@ int main() {
 
     std::cout << "[OK] Empty vector\n";
 
+    if (!testTopNByPriority()) {
+        return 1;
+    }
+    
     std::cout << "\nAll sorting tests passed!\n";
 
     return 0;
+    
 }

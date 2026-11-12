@@ -15,49 +15,6 @@ static std::string toLowerCase(const std::string& text) {
     return result;
 }
 
-
-// Линейный поиск по ID.
-int linearSearchById(
-    const std::vector<Task>& tasks,
-    int id
-) {
-    for (int i = 0; i < static_cast<int>(tasks.size()); i++) {
-        if (tasks[i].id == id) {
-            return i;
-        }
-    }
-
-    return -1;
-}
-
-
-// Бинарный поиск по ID.
-int binarySearchById(
-    const std::vector<Task>& tasks,
-    int id
-) {
-    int left = 0;
-    int right = static_cast<int>(tasks.size()) - 1;
-
-    while (left <= right) {
-        int middle = left + (right - left) / 2;
-
-        if (tasks[middle].id == id) {
-            return middle;
-        }
-
-        if (tasks[middle].id < id) {
-            left = middle + 1;
-        }
-        else {
-            right = middle - 1;
-        }
-    }
-
-    return -1;
-}
-
-
 // Поиск по части названия без учёта регистра.
 std::vector<Task> searchTasksByName(
     const std::vector<Task>& tasks,
@@ -81,4 +38,44 @@ std::vector<Task> searchTasksByName(
     }
 
     return result;
+}
+
+
+// Бинарный поиск задачи по полному названию.
+// Вектор должен быть заранее отсортирован по названию.
+int binarySearchByName(
+    const std::vector<Task>& sortedTasks,
+    const std::string& name
+) {
+    // Пустое название не ищем.
+    if (name.empty()) {
+        return -1;
+    }
+
+    // Приводим искомое название к нижнему регистру.
+    std::string searchName = toLowerCase(name);
+
+    int left = 0;
+    int right = static_cast<int>(sortedTasks.size()) - 1;
+
+    while (left <= right) {
+        int middle = left + (right - left) / 2;
+
+        // Получаем название задачи в нижнем регистре.
+        std::string currentName =
+            toLowerCase(sortedTasks[middle].name);
+
+        if (currentName == searchName) {
+            return middle;
+        }
+
+        if (currentName < searchName) {
+            left = middle + 1;
+        }
+        else {
+            right = middle - 1;
+        }
+    }
+
+    return -1;
 }

@@ -64,6 +64,56 @@ static int partition(
     int high,
     SortField field
 ) {
+    // Выбираем три позиции:
+    // первый, средний и последний элементы.
+    int middle = low + (high - low) / 2;
+
+    // Сравниваем первый и средний элементы.
+    if (taskLess(tasks[middle], tasks[low], field)) {
+        std::swap(tasks[low], tasks[middle]);
+    }
+
+    // Сравниваем первый и последний элементы.
+    if (taskLess(tasks[high], tasks[low], field)) {
+        std::swap(tasks[low], tasks[high]);
+    }
+
+    // Сравниваем средний и последний элементы.
+    if (taskLess(tasks[high], tasks[middle], field)) {
+        std::swap(tasks[middle], tasks[high]);
+    }
+
+    // Теперь средний элемент содержит медиану
+    // из первоначальных первого, среднего и последнего.
+    // Перемещаем его в конец, чтобы использовать
+    // существующее разбиение Ломуто.
+    std::swap(tasks[middle], tasks[high]);
+
+    Task pivot = tasks[high];
+
+    int i = low - 1;
+
+    // Распределяем элементы относительно pivot.
+    for (int j = low; j < high; j++) {
+        if (taskLess(tasks[j], pivot, field)) {
+            i++;
+            std::swap(tasks[i], tasks[j]);
+        }
+    }
+
+    // Ставим pivot на его окончательную позицию.
+    std::swap(tasks[i + 1], tasks[high]);
+
+    return i + 1;
+}
+
+/**
+static int partition(
+    std::vector<Task>& tasks,
+    int low,
+    int high,
+    SortField field
+) {
     Task pivot = tasks[high];
 
     int i = low - 1;
@@ -79,7 +129,7 @@ static int partition(
 
     return i + 1;
 }
-
+**/
 
 static void quickSortRecursive(
     std::vector<Task>& tasks,
@@ -224,5 +274,36 @@ void mergeSort(
         0,
         static_cast<int>(tasks.size()) - 1,
         field
+    );
+}
+
+
+// Get N tasks with the highest priority using full sorting.
+std::vector<Task> getTopNByPriority(
+    const std::vector<Task>& tasks,
+    int n
+) {
+    // If N is zero or negative, return an empty vector.
+    if (n <= 0 || tasks.empty()) {
+        return {};
+    }
+
+    // Create a copy to preserve the original task list.
+    std::vector<Task> sortedTasks = tasks;
+
+    // Sort tasks by priority.
+    // Priority 1 is the highest, priority 5 is the lowest.
+    quickSort(sortedTasks, SortField::PRIORITY);
+
+    // If N is greater than the number of tasks,
+    // return all available tasks.
+    if (n > static_cast<int>(sortedTasks.size())) {
+        n = static_cast<int>(sortedTasks.size());
+    }
+
+    // Copy the first N tasks into the result.
+    return std::vector<Task>(
+        sortedTasks.begin(),
+        sortedTasks.begin() + n
     );
 }

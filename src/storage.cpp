@@ -149,6 +149,13 @@ bool readCSVRecord(
                 fields.push_back(field);
                 return true;
             }
+             else if (c == '\r' && input.peek() == '\n') {
+                // Перенос строки CRLF (Windows): пропускаем '\r\n'.
+                input.get(c);
+                fields.push_back(field);
+                return true;
+            }
+
             else {
                 malformed = true;
                 return false;
@@ -171,6 +178,12 @@ bool readCSVRecord(
                 field.clear();
             }
             else if (c == '\n') {
+                fields.push_back(field);
+                return true;
+            }
+            else if (c == '\r' && input.peek() == '\n') {
+                // Перенос строки CRLF (Windows): не добавляем '\r' в поле.
+                input.get(c);
                 fields.push_back(field);
                 return true;
             }

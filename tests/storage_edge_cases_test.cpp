@@ -92,6 +92,7 @@ void removeTestFiles() {
     std::remove("edge_bad_quote_after.csv");
     std::remove("edge_bad_quote_inside.csv");
     std::remove("edge_unclosed_quote.csv");
+    std::remove("edge_crlf.csv");
 
     std::remove("edge_empty.json");
     std::remove("edge_bad_json.json");
@@ -462,6 +463,45 @@ void testCSVMultilineAndQuotes() {
         "CSV preserves line breaks inside task name"
     );
 
+
+        // ----------------------------------------------
+    // 2. Проверка Windows-переносов строк CRLF
+    // ----------------------------------------------
+
+    // В первой задаче последнее поле deadline заключено в кавычки.
+    // Во второй задаче последнее поле не заключено в кавычки.
+    // Обе строки заканчиваются Windows-переносом \r\n.
+
+    const std::string crlfCSV =
+        "id,name,priority,status,deadline\r\n"
+        "21,Quoted deadline,2,false,\"2026-12-20\"\r\n"
+        "22,Unquoted deadline,3,false,2026-12-21\r\n";
+
+    writeFile("edge_crlf.csv", crlfCSV);
+
+    std::vector<Task> expectedCRLFTasks = {
+        makeTask(21, "Quoted deadline", 2, false, "2026-12-20"),
+        makeTask(22, "Unquoted deadline", 3, false, "2026-12-21")
+    };
+
+    std::vector<Task> loadedCRLFTasks;
+
+    bool crlfLoaded = loadTasksFromCSV(
+        "edge_crlf.csv",
+        loadedCRLFTasks,
+        error
+    );
+
+    check(
+        crlfLoaded,
+        "CSV with Windows CRLF line endings loaded"
+    );
+
+    check(
+        sameTasks(expectedCRLFTasks, loadedCRLFTasks),
+        "CSV correctly handles CRLF with quoted and unquoted last fields"
+    );
+
     // ----------------------------------------------
     // 2. Текст после закрывающей кавычки
     // ----------------------------------------------
@@ -709,6 +749,7 @@ int main() {
 
     testValidation();
     testCSV();
+    testCSVMultilineAndQuotes();
     testJSON();
     testRoundTrip();
     
