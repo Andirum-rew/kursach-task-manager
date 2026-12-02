@@ -264,6 +264,23 @@ bool validateTask(const Task& task, std::string& error) {
         return false;
     }
 
+    // Проверяем теги
+    std::unordered_set<std::string> usedTags;
+
+    for (const std::string& tag : task.tags) {
+        std::string cleanedTag = trim(tag);
+
+        if (cleanedTag.empty()) {
+            error = "Тег не может быть пустым.";
+            return false;
+        }
+
+        if (!usedTags.insert(cleanedTag).second) {
+            error = "Обнаружен повторяющийся тег: " + cleanedTag;
+            return false;
+        }
+    }
+
     error.clear();
     return true;
 }
@@ -342,18 +359,19 @@ bool loadTasksFromCSV(const std::string& path,
     }
 
     const std::vector<std::string> expectedHeader = {
-        "id", "name", "priority", "status", "deadline"
-    };
+    "id", "name", "priority", "status", "deadline", "tags"
+};
 
-    if (fields.size() != expectedHeader.size()) {
+    // Поддерживаем старый формат из 5 столбцов
+    // и новый формат из 6 столбцов.
+    if (fields.size() != 5 && fields.size() != 6) {
         error = "Некорректный заголовок CSV.";
         return false;
     }
 
-    for (size_t i = 0; i < expectedHeader.size(); ++i) {
+    for (size_t i = 0; i < fields.size(); ++i) {
         if (trim(fields[i]) != expectedHeader[i]) {
-            error = "Неверный заголовок CSV. Ожидаются столбцы: "
-                    "id,name,priority,status,deadline.";
+            error = "Неверный заголовок CSV.";
             return false;
         }
     }
@@ -383,7 +401,7 @@ bool loadTasksFromCSV(const std::string& path,
             continue;
         }
 
-        if (fields.size() != 5) {
+        if (fields.size() != 5 && fields.size() != 6) {
             error = "Ошибка формата CSV в записи " +
                     std::to_string(recordNumber) + ".";
             return false;
@@ -425,6 +443,32 @@ bool loadTasksFromCSV(const std::string& path,
 
         // Дата
         task.deadline = trim(fields[4]);
+
+        // Читаем теги, если они присутствуют в CSV
+        if (fields.size() == 6) {
+            try {
+                json tagsData = json::parse(fields[5]);
+
+                if (!tagsData.is_array()) {
+                    error = "Поле tags должно содержать JSON-массив.";
+                    return false;
+                }
+
+                for (const auto& tag : tagsData) {
+                    if (!tag.is_string()) {
+                        error = "Каждый тег должен быть строкой.";
+                        return false;
+                    }
+
+                    task.tags.push_back(tag.get<std::string>());
+                }
+            }
+            catch (const json::exception&) {
+                error = "Некорректный формат тегов в записи " +
+                        std::to_string(recordNumber) + ".";
+                return false;
+            }
+        }
 
         // Проверяем корректность задачи
         if (!validateTask(task, error)) {
@@ -516,6 +560,25 @@ bool loadTasksFromJSON(const std::string& path,
             task.status = item["status"].get<bool>();
             task.deadline = item["deadline"].get<std::string>();
 
+            // Загружаем теги, если поле присутствует
+            if (item.contains("tags")) {
+                if (!item["tags"].is_array()) {
+                    error = "Поле tags должно быть массивом. Индекс: " +
+                            std::to_string(i) + ".";
+                    return false;
+                }
+
+                for (const auto& tag : item["tags"]) {
+                    if (!tag.is_string()) {
+                        error = "Каждый тег должен быть строкой. Индекс: " +
+                                std::to_string(i) + ".";
+                        return false;
+                    }
+
+                    task.tags.push_back(tag.get<std::string>());
+                }
+            }
+
             if (!validateTask(task, error)) {
                 error = "Ошибка в задаче с индексом " +
                         std::to_string(i) + ": " + error;
@@ -562,14 +625,17 @@ bool saveTasksToCSV(const std::vector<Task>& tasks,
         return false;
     }
 
-    file << "id,name,priority,status,deadline\n";
+    //file << "id,name,priority,status,deadline\n";
+    file << "id,name,priority,status,deadline,tags\n";
 
     for (const Task& task : tasks) {
         file << task.id << ','
-             << escapeCSV(task.name) << ','
-             << task.priority << ','
-             << (task.status ? "true" : "false") << ','
-             << task.deadline << '\n';
+            << escapeCSV(task.name) << ','
+            << task.priority << ','
+            << (task.status ? "true" : "false") << ','
+            << task.deadline << ','
+            << escapeCSV(json(task.tags).dump())
+            << '\n';
     }
 
     if (!file.good()) {
@@ -600,7 +666,8 @@ bool saveTasksToJSON(const std::vector<Task>& tasks,
             {"name", task.name},
             {"priority", task.priority},
             {"status", task.status},
-            {"deadline", task.deadline}
+            {"deadline", task.deadline},
+            {"tags", task.tags}
         });
     }
 
