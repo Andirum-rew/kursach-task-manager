@@ -75,6 +75,7 @@ target_include_directories(search_edge_cases_test PRIVATE
 add_test(NAME search_edge_cases_test COMMAND search_edge_cases_test)
 
 add_executable(storage_edge_cases_test
+    src/task.cpp
     src/storage.cpp
     tests/storage_edge_cases_test.cpp
 )
@@ -87,4 +88,17 @@ target_include_directories(storage_edge_cases_test PRIVATE
 add_test(
     NAME storage_edge_cases_test
     COMMAND storage_edge_cases_test
+)
+
+
+# Performance testing
+add_executable(performance_test
+    src/task.cpp
+    src/search.cpp
+    src/sorting.cpp
+    tests/performance/performance_test.cpp
+)
+
+target_include_directories(performance_test PRIVATE
+    include
 )

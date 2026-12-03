@@ -107,30 +107,6 @@ static int partition(
     return i + 1;
 }
 
-/**
-static int partition(
-    std::vector<Task>& tasks,
-    int low,
-    int high,
-    SortField field
-) {
-    Task pivot = tasks[high];
-
-    int i = low - 1;
-
-    for (int j = low; j < high; j++) {
-        if (taskLess(tasks[j], pivot, field)) {
-            i++;
-            std::swap(tasks[i], tasks[j]);
-        }
-    }
-
-    std::swap(tasks[i + 1], tasks[high]);
-
-    return i + 1;
-}
-**/
-
 static void quickSortRecursive(
     std::vector<Task>& tasks,
     int low,
