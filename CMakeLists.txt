@@ -88,3 +88,4 @@ add_test(
     NAME storage_edge_cases_test
     COMMAND storage_edge_cases_test
 )
+include(roleb.cmake)
