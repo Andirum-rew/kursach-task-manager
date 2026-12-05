@@ -44,6 +44,7 @@ TM.tasks = (function () {
         '<div class="task-meta">' +
           '<span class="' + badge + '" title="Приоритет ' + t.priority + '">P' + t.priority + '</span>' +
           '<span class="task-deadline od-nowrap">' + esc(meta) + '</span>' +
+          (t.tags || []).map(tag => '<span class="tag-chip">' + esc(tag) + '</span>').join('') +
         '</div>' +
       '</div>' +
       '<div class="task-actions">' +
