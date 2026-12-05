@@ -7,6 +7,14 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+# Общие текстовые утилиты (UTF-8, кириллица)
+add_library(text_utils STATIC src/text_utils.cpp)
+target_include_directories(text_utils PUBLIC include)
+
 # Storage tests
 add_executable(storage_test
     src/task.cpp
@@ -14,6 +22,7 @@ add_executable(storage_test
     tests/storage_test.cpp
 )
 
+target_link_libraries(storage_test PRIVATE text_utils)
 target_include_directories(storage_test PRIVATE
     include
     third_party
@@ -26,6 +35,7 @@ add_executable(search_test
     tests/search_test.cpp
 )
 
+target_link_libraries(search_test PRIVATE text_utils)
 target_include_directories(search_test PRIVATE
     include
 )
@@ -37,6 +47,7 @@ add_executable(sorting_test
     tests/sorting_test.cpp
 )
 
+target_link_libraries(sorting_test PRIVATE text_utils)
 target_include_directories(sorting_test PRIVATE
     include
 )
@@ -49,6 +60,7 @@ add_executable(filters_test
     tests/filters_test.cpp
 )
 
+target_link_libraries(filters_test PRIVATE text_utils)
 target_include_directories(filters_test PRIVATE
     include
 )
@@ -68,6 +80,7 @@ add_executable(search_edge_cases_test
     tests/search_edge_cases_test.cpp
 )
 
+target_link_libraries(search_edge_cases_test PRIVATE text_utils)
 target_include_directories(search_edge_cases_test PRIVATE
     include
 )
@@ -80,6 +93,7 @@ add_executable(storage_edge_cases_test
     tests/storage_edge_cases_test.cpp
 )
 
+target_link_libraries(storage_edge_cases_test PRIVATE text_utils)
 target_include_directories(storage_edge_cases_test PRIVATE
     include
     third_party
@@ -99,6 +113,24 @@ add_executable(performance_test
     tests/performance/performance_test.cpp
 )
 
+target_link_libraries(performance_test PRIVATE text_utils)
 target_include_directories(performance_test PRIVATE
     include
 )
+
+# Text utils / Cyrillic tests
+add_executable(text_utils_test
+    src/task.cpp
+    src/search.cpp
+    src/sorting.cpp
+    src/filters.cpp
+    tests/text_utils_test.cpp
+)
+
+target_link_libraries(text_utils_test PRIVATE text_utils)
+
+target_include_directories(text_utils_test PRIVATE
+    include
+)
+
+add_test(NAME text_utils_test COMMAND text_utils_test)
