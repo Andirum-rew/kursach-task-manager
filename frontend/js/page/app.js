@@ -53,7 +53,44 @@ TM.util = (function () {
   const statsRoot = $('#stats-content');
 
   // ---------- рендер ----------
+  const tagInput = $('#task-tags');
+  const tagOptions = $('#tag-options');
+  const from = $('#deadline-from');
+  const to = $('#deadline-to');
+  const match = $('#tag-match');
+  const selectedTags = new Set();
+  function renderTagOptions() {
+    const tags = [...new Set(state.tasks.flatMap(task => task.tags || []))].sort((a, b) => a.localeCompare(b, 'ru'));
+    for (const tag of selectedTags) if (!tags.includes(tag)) selectedTags.delete(tag);
+    tagOptions.replaceChildren(...tags.map(tag => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tag-chip';
+      button.textContent = tag;
+      button.setAttribute('aria-pressed', String(selectedTags.has(tag)));
+      button.addEventListener('click', () => {
+        if (selectedTags.has(tag)) selectedTags.delete(tag); else selectedTags.add(tag);
+        renderTasksView();
+        [...tagOptions.children].find(chip => chip.textContent === tag)?.focus();
+      });
+      return button;
+    }));
+  }
+  for (const field of [from, to, match]) field.addEventListener('change', renderTasksView);
+  $('#reset-filters').addEventListener('click', () => {
+    selectedTags.clear();
+    from.value = to.value = searchInput.value = '';
+    match.value = priorityFilter.value = 'all';
+    sortSelect.value = state.filters.sort = 'deadline-asc';
+    state.filters.search = '';
+    state.filters.priority = 'all';
+    segButtons.find(button => button.dataset.filter === 'all' || button.dataset.status === 'all')?.click();
+    renderTasksView();
+  });
   function renderTasksView() {
+    renderTagOptions();
+    Object.assign(state.filters, { deadlineFrom: from.value, deadlineTo: to.value, tags: [...selectedTags], tagMatch: match.value });
+    $('#filter-error').hidden = !(from.value && to.value && from.value > to.value);
     const total = state.tasks.length;
     const done = state.tasks.filter(function (t) { return t.status; }).length;
     totalEl.textContent = total;
@@ -84,15 +121,10 @@ TM.util = (function () {
     if (title) title.focus();
   }
 
-  // ---------- тема ----------
-  function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('theme', theme); } catch (e) {}
-    syncThemeButtons();
-  }
+  // Приложение использует только светлое оформление.
   function syncThemeButtons() {
-    const dark = document.documentElement.dataset.theme === 'dark';
-    themeToggles.forEach(function (b) { b.setAttribute('aria-pressed', String(dark)); });
+    document.documentElement.dataset.theme = 'light';
+    themeToggles.forEach(function (button) { button.remove(); });
   }
 
   // ---------- форма (диалог) ----------
@@ -121,6 +153,7 @@ TM.util = (function () {
       nameInput.value = task.name;
       priorityInput.value = String(task.priority);
       deadlineInput.value = task.deadline;
+      tagInput.value = (task.tags || []).join(', ');
     } else {
       dialogTitle.textContent = 'Новая задача';
       saveBtn.textContent = 'Добавить';
@@ -136,6 +169,7 @@ TM.util = (function () {
     const name = nameInput.value.trim();
     const priority = Math.min(5, Math.max(1, Number(priorityInput.value) || 3));
     const deadline = deadlineInput.value;
+    const tags = [...new Set(tagInput.value.split(',').map(tag => tag.trim()).filter(Boolean))];
     let ok = true;
     if (!name) { setError(nameInput, nameError, 'Укажите название задачи.'); ok = false; }
     else { clearError(nameInput, nameError); }
@@ -144,9 +178,9 @@ TM.util = (function () {
     if (!ok) { (name ? deadlineInput : nameInput).focus(); return; }
 
     if (state.editingId) {
-      await TM.api.updateTask(state.editingId, { name: name, priority: priority, deadline: deadline });
+      await TM.api.updateTask(state.editingId, { name: name, priority: priority, deadline: deadline, tags: tags });
     } else {
-      await TM.api.createTask({ name: name, priority: priority, status: false, deadline: deadline });
+      await TM.api.createTask({ name: name, priority: priority, status: false, deadline: deadline, tags: tags });
     }
     await refresh();
     closeDialog();
@@ -189,12 +223,6 @@ TM.util = (function () {
   function bindEvents() {
     navItems.forEach(function (btn) {
       btn.addEventListener('click', function () { switchView(btn.dataset.view); });
-    });
-
-    themeToggles.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-      });
     });
 
     searchInput.addEventListener('input', function () { state.filters.search = searchInput.value; renderTasksView(); });

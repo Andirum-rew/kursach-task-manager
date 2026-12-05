@@ -18,7 +18,8 @@ TM.api = (function () {
       name: String(t.name || '').trim(),
       priority: Math.min(5, Math.max(1, Number(t.priority) || 3)),
       status: Boolean(t.status),
-      deadline: t.deadline ? String(t.deadline) : ''
+      deadline: t.deadline ? String(t.deadline) : '',
+      tags: Array.isArray(t.tags) ? [...new Set(t.tags.filter(tag => typeof tag === 'string').map(tag => tag.trim()).filter(Boolean))] : []
     };
   }
 

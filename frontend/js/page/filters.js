@@ -22,6 +22,10 @@ TM.filters = (function () {
     return tasks.filter(function (t) {
       if (filter.status !== 'all' && String(t.status) !== filter.status) return false;
       if (filter.priority !== 'all' && Number(t.priority) !== Number(filter.priority)) return false;
+      if (filter.deadlineFrom && (!t.deadline || t.deadline < filter.deadlineFrom)) return false;
+      if (filter.deadlineTo && (!t.deadline || t.deadline > filter.deadlineTo)) return false;
+      const tags = filter.tags || [];
+      if (tags.length && !tags[filter.tagMatch === 'any' ? 'some' : 'every'](tag => (t.tags || []).includes(tag))) return false;
       if (q && t.name.toLowerCase().indexOf(q) === -1) return false;
       return true;
     }).sort(compare(filter.sort));
