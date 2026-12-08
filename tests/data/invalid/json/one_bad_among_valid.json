@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "name": "Задача 1",
+    "priority": 3,
+    "status": false,
+    "deadline": "2026-12-20",
+    "tags": [
+      "Учёба"
+    ]
+  },
+  {
+    "id": 2,
+    "name": "Задача 2",
+    "priority": 3,
+    "status": false,
+    "deadline": "2026-12-20",
+    "tags": [
+      "Учёба"
+    ]
+  },
+  {
+    "id": 3,
+    "name": "Задача 3",
+    "priority": 3,
+    "status": false,
+    "deadline": "2026-12-20",
+    "tags": [
+      "Учёба"
+    ]
+  },
+  {
+    "id": 4,
+    "name": "Задача 4",
+    "priority": 3,
+    "status": false,
+    "deadline": "2026-12-20",
+    "tags": [
+      "Учёба"
+    ]
+  },
+  {
+    "id": 5,
+    "name": "Задача 5",
+    "priority": 3,
+    "status": false,
+    "deadline": "2026-12-20",
+    "tags": [
+      "Учёба"
+    ]
+  },
+  {
+    "id": 6,
+    "name": "Задача",
+    "priority": 9,
+    "status": false,
+    "deadline": "2026-12-20",
+    "tags": [
+      "Учёба"
+    ]
+  }
+]

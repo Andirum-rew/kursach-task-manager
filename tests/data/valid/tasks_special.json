@@ -1,0 +1,92 @@
+[
+    {
+        "id": 1,
+        "name": "Купить хлеб, молоко и яйца",
+        "priority": 3,
+        "status": false,
+        "deadline": "2026-12-10",
+        "tags": [
+            "Дом"
+        ]
+    },
+    {
+        "id": 2,
+        "name": "Прочитать главу \"Введение\" в «Дюне»",
+        "priority": 2,
+        "status": false,
+        "deadline": "2026-12-11",
+        "tags": [
+            "Книги"
+        ]
+    },
+    {
+        "id": 3,
+        "name": "Подготовить список:\nпункт 1\nпункт 2",
+        "priority": 3,
+        "status": false,
+        "deadline": "2026-12-12",
+        "tags": [
+            "Личное"
+        ]
+    },
+    {
+        "id": 4,
+        "name": "Проверить   пробелы   внутри",
+        "priority": 4,
+        "status": false,
+        "deadline": "2026-12-13",
+        "tags": []
+    },
+    {
+        "id": 5,
+        "name": "ЗАГЛАВНЫЕ буквы и Строчные",
+        "priority": 3,
+        "status": true,
+        "deadline": "2026-12-14",
+        "tags": [
+            "Учёба"
+        ]
+    },
+    {
+        "id": 6,
+        "name": "Ёлка на Новый год",
+        "priority": 2,
+        "status": false,
+        "deadline": "2026-12-30",
+        "tags": [
+            "Дом",
+            "Личное"
+        ]
+    },
+    {
+        "id": 7,
+        "name": "Купить 🍎 и 🍌",
+        "priority": 5,
+        "status": false,
+        "deadline": "2026-12-15",
+        "tags": [
+            "Дом"
+        ]
+    },
+    {
+        "id": 8,
+        "name": "Task with ASCII only",
+        "priority": 1,
+        "status": false,
+        "deadline": "2026-12-16",
+        "tags": [
+            "Programming"
+        ]
+    },
+    {
+        "id": 9,
+        "name": "Тег с запятой и кавычками",
+        "priority": 3,
+        "status": false,
+        "deadline": "2026-12-17",
+        "tags": [
+            "Книги, детективы",
+            "\"Особый\" тег"
+        ]
+    }
+]

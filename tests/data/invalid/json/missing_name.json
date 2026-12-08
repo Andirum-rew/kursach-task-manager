@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "priority": 3,
+    "status": false,
+    "deadline": "2026-12-20",
+    "tags": [
+      "Учёба"
+    ]
+  }
+]
