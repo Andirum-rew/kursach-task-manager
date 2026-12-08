@@ -289,13 +289,24 @@ ctest --test-dir build -C Debug --output-on-failure
 | `search_edge_cases_test` | Граничные случаи поиска |
 | `storage_edge_cases_test` | Граничные случаи хранения данных |
 | `text_utils_test` | Кириллица: регистр, поиск, сортировка по названию, теги |
+| `data_files_test` | Файлы из `tests/data`: корректные и некорректные CSV/JSON, ожидаемые результаты на наборе из 10 и 100 задач |
 
-На текущем этапе все 7 зарегистрированных тестовых наборов успешно проходят.
+На текущем этапе все 8 зарегистрированных тестовых наборов успешно проходят.
 
 Последний подтверждённый результат:
 
 ```text
-100% tests passed, 0 tests failed out of 6
+100% tests passed, 0 tests failed out of 8
+```
+
+### Тестовые данные
+
+Наборы данных лежат в `tests/data` (описание и ожидаемые результаты — в `tests/data/README.md`).
+Их создаёт скрипт `tools/generate_test_data.py`; наборы на 500–50000 задач добавляются ключом `--large` и в Git не попадают:
+
+```powershell
+python tools/generate_test_data.py
+python tools/generate_test_data.py --large
 ```
 
 ## 8. Библиотека nlohmann/json

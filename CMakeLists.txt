@@ -134,3 +134,27 @@ target_include_directories(text_utils_test PRIVATE
 )
 
 add_test(NAME text_utils_test COMMAND text_utils_test)
+
+
+# Data files tests (Role V): tests/data
+add_executable(data_files_test
+    src/task.cpp
+    src/storage.cpp
+    src/search.cpp
+    src/sorting.cpp
+    src/filters.cpp
+    tests/data_files_test.cpp
+)
+
+target_link_libraries(data_files_test PRIVATE text_utils)
+
+target_include_directories(data_files_test PRIVATE
+    include
+    third_party
+)
+
+target_compile_definitions(data_files_test PRIVATE
+    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+)
+
+add_test(NAME data_files_test COMMAND data_files_test)
