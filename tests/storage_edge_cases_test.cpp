@@ -30,7 +30,8 @@ Task makeTask(
     const std::string& name,
     int priority,
     bool status,
-    const std::string& deadline
+    const std::string& deadline,
+    const std::vector<std::string>& tags = {}
 ) {
     Task task;
     task.id = id;
@@ -38,6 +39,7 @@ Task makeTask(
     task.priority = priority;
     task.status = status;
     task.deadline = deadline;
+    task.tags = tags;
     return task;
 }
 
@@ -46,7 +48,8 @@ bool sameTask(const Task& a, const Task& b) {
            a.name == b.name &&
            a.priority == b.priority &&
            a.status == b.status &&
-           a.deadline == b.deadline;
+           a.deadline == b.deadline &&
+           a.tags == b.tags;
 }
 
 bool sameTasks(
@@ -104,6 +107,13 @@ void removeTestFiles() {
 
     std::remove("edge_roundtrip.csv");
     std::remove("edge_roundtrip.json");
+
+    std::remove("edge_legacy.csv");
+    std::remove("edge_bom.csv");
+    std::remove("edge_tags.csv");
+    std::remove("edge_tags.json");
+    std::remove("edge_tags_roundtrip.csv");
+    std::remove("edge_tags_roundtrip.json");
 }
 
 // --------------------------------------------------
@@ -738,6 +748,362 @@ void testRoundTrip() {
     );
 }
 
+
+// --------------------------------------------------
+// 5. Валидация: срок обязателен, теги
+// --------------------------------------------------
+
+void testDeadlineRequiredAndTags() {
+    std::cout << "\n=== DEADLINE AND TAG VALIDATION TESTS ===\n";
+
+    std::string error;
+
+    Task noDeadline = makeTask(1, "Task", 3, false, "");
+
+    check(
+        !validateTask(noDeadline, error) && !error.empty(),
+        "Empty deadline rejected (deadline is required)"
+    );
+
+    Task spacesDeadline = makeTask(1, "Task", 3, false, "   ");
+
+    check(
+        !validateTask(spacesDeadline, error),
+        "Deadline made of spaces rejected"
+    );
+
+    Task valid = makeTask(
+        1, "Task", 3, false, "2026-11-15", {"Книги", "Личное"}
+    );
+
+    check(
+        validateTask(valid, error),
+        "Task with Cyrillic tags accepted"
+    );
+
+    Task withoutTags = valid;
+    withoutTags.tags.clear();
+
+    check(
+        validateTask(withoutTags, error),
+        "Task without tags accepted"
+    );
+
+    Task emptyTag = valid;
+    emptyTag.tags = {"Книги", ""};
+
+    check(!validateTask(emptyTag, error), "Empty tag rejected");
+
+    Task blankTag = valid;
+    blankTag.tags = {"   "};
+
+    check(!validateTask(blankTag, error), "Tag made of spaces rejected");
+
+    Task duplicateTag = valid;
+    duplicateTag.tags = {"Книги", "Книги"};
+
+    check(!validateTask(duplicateTag, error), "Duplicate tag rejected");
+
+    Task duplicateCase = valid;
+    duplicateCase.tags = {"Книги", "книги"};
+
+    check(
+        !validateTask(duplicateCase, error),
+        "Tags differing only in case rejected"
+    );
+
+    Task duplicateSpaces = valid;
+    duplicateSpaces.tags = {"Книги", "  Книги  "};
+
+    check(
+        !validateTask(duplicateSpaces, error),
+        "Tags differing only in surrounding spaces rejected"
+    );
+
+    Task specialTags = valid;
+    specialTags.tags = {"Книги, детективы", "\"Особый\" тег"};
+
+    check(
+        validateTask(specialTags, error),
+        "Tags with comma and quotes accepted"
+    );
+}
+
+// --------------------------------------------------
+// 6. CRUD
+// --------------------------------------------------
+
+void testCRUD() {
+    std::cout << "\n=== CRUD TESTS ===\n";
+
+    std::vector<Task> tasks;
+    std::string error;
+
+    Task a = makeTask(1, "A", 1, false, "2026-12-01");
+
+    check(
+        addTask(tasks, a, error) && tasks.size() == 1,
+        "addTask adds valid task"
+    );
+
+    check(
+        !addTask(tasks, a, error) && tasks.size() == 1,
+        "addTask rejects duplicate ID"
+    );
+
+    Task invalid = makeTask(2, "B", 9, false, "2026-12-01");
+
+    check(
+        !addTask(tasks, invalid, error) && tasks.size() == 1,
+        "addTask rejects invalid task"
+    );
+
+    Task updated = a;
+    updated.name = "A2";
+    updated.tags = {"Книги"};
+
+    check(
+        updateTask(tasks, 1, updated, error)
+            && tasks[0].name == "A2"
+            && tasks[0].tags.size() == 1,
+        "updateTask changes name and tags"
+    );
+
+    Task wrongId = updated;
+    wrongId.id = 5;
+
+    check(
+        !updateTask(tasks, 1, wrongId, error),
+        "updateTask rejects ID change"
+    );
+
+    check(
+        !updateTask(
+            tasks, 42, makeTask(42, "X", 1, false, "2026-12-01"), error
+        ),
+        "updateTask reports missing task"
+    );
+
+    Task invalidUpdate = updated;
+    invalidUpdate.priority = 0;
+
+    check(
+        !updateTask(tasks, 1, invalidUpdate, error)
+            && tasks[0].priority == 1,
+        "updateTask with invalid data leaves task unchanged"
+    );
+
+    check(
+        !deleteTask(tasks, 42, error) && tasks.size() == 1,
+        "deleteTask reports missing task"
+    );
+
+    check(
+        deleteTask(tasks, 1, error) && tasks.empty(),
+        "deleteTask removes task"
+    );
+}
+
+// --------------------------------------------------
+// 7. CSV: старый формат, BOM, теги
+// --------------------------------------------------
+
+void testCSVTags() {
+    std::cout << "\n=== CSV TAGS AND COMPATIBILITY TESTS ===\n";
+
+    std::string error;
+    std::vector<Task> tasks;
+
+    // Старый формат без столбца tags
+    writeFile(
+        "edge_legacy.csv",
+        "id,name,priority,status,deadline\n"
+        "1,Task,3,false,2026-11-15\n"
+    );
+
+    check(
+        loadTasksFromCSV("edge_legacy.csv", tasks, error)
+            && tasks.size() == 1 && tasks[0].tags.empty(),
+        "Legacy CSV without tags column loaded with empty tags"
+    );
+
+    // Метка BOM в начале файла
+    writeFile(
+        "edge_bom.csv",
+        "\xEF\xBB\xBF"
+        "id,name,priority,status,deadline,tags\n"
+        "1,Task,3,false,2026-11-15,[]\n"
+    );
+
+    check(
+        loadTasksFromCSV("edge_bom.csv", tasks, error) && tasks.size() == 1,
+        "CSV starting with UTF-8 BOM loaded"
+    );
+
+    // Корректные теги в столбце tags
+    writeFile(
+        "edge_tags.csv",
+        "id,name,priority,status,deadline,tags\n"
+        "1,Task,3,false,2026-11-15,\"[\"\"Книги\"\",\"\"Личное\"\"]\"\n"
+    );
+
+    check(
+        loadTasksFromCSV("edge_tags.csv", tasks, error)
+            && tasks.size() == 1
+            && tasks[0].tags == std::vector<std::string>({"Книги", "Личное"}),
+        "CSV tags column loaded"
+    );
+
+    // Некорректные значения в столбце tags
+    struct BadTags {
+        const char* name;
+        const char* column;
+    };
+
+    const BadTags badTags[] = {
+        {"tags are not JSON", "Книги"},
+        {"tags are not an array", "\"{\"\"a\"\": 1}\""},
+        {"tag is not a string", "\"[1,2]\""},
+        {"tag is empty", "\"[\"\"Книги\"\",\"\"   \"\"]\""},
+        {"tag is duplicated", "\"[\"\"Книги\"\",\"\"Книги\"\"]\""},
+        {"tags differ only in case", "\"[\"\"Книги\"\",\"\"книги\"\"]\""}
+    };
+
+    for (const BadTags& bad : badTags) {
+        tasks = {makeTask(100, "Existing", 2, false, "2026-12-01")};
+
+        writeFile(
+            "edge_tags.csv",
+            std::string("id,name,priority,status,deadline,tags\n")
+                + "1,Task,3,false,2026-11-15," + bad.column + "\n"
+        );
+
+        check(
+            !loadTasksFromCSV("edge_tags.csv", tasks, error)
+                && !error.empty()
+                && tasks.size() == 1 && tasks[0].id == 100,
+            std::string("CSV rejected and list unchanged: ") + bad.name
+        );
+    }
+}
+
+// --------------------------------------------------
+// 8. JSON: теги
+// --------------------------------------------------
+
+void testJSONTags() {
+    std::cout << "\n=== JSON TAGS TESTS ===\n";
+
+    std::string error;
+    std::vector<Task> tasks;
+
+    // Поле tags необязательно
+    writeFile(
+        "edge_tags.json",
+        "[{\"id\":1,\"name\":\"Task\",\"priority\":3,"
+        "\"status\":false,\"deadline\":\"2026-11-15\"}]"
+    );
+
+    check(
+        loadTasksFromJSON("edge_tags.json", tasks, error)
+            && tasks.size() == 1 && tasks[0].tags.empty(),
+        "JSON without tags field loaded with empty tags"
+    );
+
+    struct BadTags {
+        const char* name;
+        const char* value;
+    };
+
+    const BadTags badTags[] = {
+        {"tags is a string", "\"Книги\""},
+        {"tag is a number", "[1]"},
+        {"tag is empty", "[\"Книги\", \"  \"]"},
+        {"tag is duplicated", "[\"Книги\", \"Книги\"]"},
+        {"tags differ only in case", "[\"Книги\", \"книги\"]"}
+    };
+
+    for (const BadTags& bad : badTags) {
+        tasks = {makeTask(100, "Existing", 2, false, "2026-12-01")};
+
+        writeFile(
+            "edge_tags.json",
+            std::string("[{\"id\":1,\"name\":\"Task\",\"priority\":3,")
+                + "\"status\":false,\"deadline\":\"2026-11-15\",\"tags\":"
+                + bad.value + "}]"
+        );
+
+        check(
+            !loadTasksFromJSON("edge_tags.json", tasks, error)
+                && !error.empty()
+                && tasks.size() == 1 && tasks[0].id == 100,
+            std::string("JSON rejected and list unchanged: ") + bad.name
+        );
+    }
+}
+
+// --------------------------------------------------
+// 9. Сохранение и загрузка с тегами, кириллицей, спецсимволами
+// --------------------------------------------------
+
+void testRoundTripTags() {
+    std::cout << "\n=== ROUND-TRIP WITH TAGS TESTS ===\n";
+
+    std::string error;
+
+    std::vector<Task> originalTasks = {
+        makeTask(1, "Прочитать «Дюна»", 2, false, "2026-12-20",
+                 {"Книги", "Личное"}),
+        makeTask(2, "Название, с запятой и \"кавычками\"", 1, true,
+                 "2026-11-30", {"Книги, детективы", "\"Особый\" тег"}),
+        makeTask(3, "Строка 1\nстрока 2", 3, false, "2026-12-01", {}),
+        makeTask(4, "Купить 🍎", 4, false, "2026-12-05", {"Дом"})
+    };
+
+    check(
+        saveTasksToCSV(originalTasks, "edge_tags_roundtrip.csv", error),
+        "CSV with tags saved"
+    );
+
+    std::vector<Task> csvTasks;
+
+    check(
+        loadTasksFromCSV("edge_tags_roundtrip.csv", csvTasks, error)
+            && sameTasks(originalTasks, csvTasks),
+        "CSV round-trip preserves tags, Cyrillic, quotes and line breaks"
+    );
+
+    check(
+        saveTasksToJSON(originalTasks, "edge_tags_roundtrip.json", error),
+        "JSON with tags saved"
+    );
+
+    std::vector<Task> jsonTasks;
+
+    check(
+        loadTasksFromJSON("edge_tags_roundtrip.json", jsonTasks, error)
+            && sameTasks(originalTasks, jsonTasks),
+        "JSON round-trip preserves tags, Cyrillic, quotes and line breaks"
+    );
+
+    check(
+        sameTasks(csvTasks, jsonTasks),
+        "CSV and JSON give identical tasks"
+    );
+
+    // Нельзя сохранить некорректный список
+    std::vector<Task> invalid = {
+        makeTask(1, "A", 1, false, "2026-12-01"),
+        makeTask(1, "B", 1, false, "2026-12-01")
+    };
+
+    check(
+        !saveTasksToCSV(invalid, "edge_tags_roundtrip.csv", error)
+            && !saveTasksToJSON(invalid, "edge_tags_roundtrip.json", error),
+        "Saving a list with duplicate IDs is rejected"
+    );
+}
+
 // --------------------------------------------------
 // Главная функция
 // --------------------------------------------------
@@ -752,7 +1118,12 @@ int main() {
     testCSVMultilineAndQuotes();
     testJSON();
     testRoundTrip();
-    
+    testDeadlineRequiredAndTags();
+    testCRUD();
+    testCSVTags();
+    testJSONTags();
+    testRoundTripTags();
+
     removeTestFiles();
 
     std::cout << "\n================================\n";

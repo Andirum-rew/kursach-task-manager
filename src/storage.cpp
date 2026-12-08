@@ -1,4 +1,3 @@
-
 #include "storage.h"
 #include "text_utils.h"
 #include <utility>
@@ -8,6 +7,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <unordered_set>
@@ -80,6 +81,34 @@ bool parseInt(const std::string& str, int& value) {
     catch (...) {
         return false;
     }
+}
+
+// Читает целое число из JSON с проверкой диапазона int.
+// Значения вне диапазона отклоняются, а не усекаются молча.
+static bool readJsonInt(const json& value, int& result) {
+    if (value.is_number_unsigned()) {
+        const std::uint64_t number = value.get<std::uint64_t>();
+
+        if (number > static_cast<std::uint64_t>(INT_MAX)) {
+            return false;
+        }
+
+        result = static_cast<int>(number);
+        return true;
+    }
+
+    if (value.is_number_integer()) {
+        const std::int64_t number = value.get<std::int64_t>();
+
+        if (number < INT_MIN || number > INT_MAX) {
+            return false;
+        }
+
+        result = static_cast<int>(number);
+        return true;
+    }
+
+    return false;
 }
 
 // Читает одну CSV-запись из потока.
@@ -541,9 +570,15 @@ bool loadTasksFromJSON(const std::string& path,
             }
 
             Task task;
-            task.id = item["id"].get<int>();
+
+            if (!readJsonInt(item["id"], task.id) ||
+                !readJsonInt(item["priority"], task.priority)) {
+                error = "Значение id или priority вне допустимого диапазона. Индекс: " +
+                        std::to_string(i) + ".";
+                return false;
+            }
+
             task.name = item["name"].get<std::string>();
-            task.priority = item["priority"].get<int>();
             task.status = item["status"].get<bool>();
             task.deadline = item["deadline"].get<std::string>();
 

@@ -1,5 +1,3 @@
-
-
 #include "storage.h"
 
 #include <iostream>

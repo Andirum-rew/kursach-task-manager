@@ -101,6 +101,57 @@ int main() {
     check("Binary search: empty query",
         binarySearchByName(sortedTasks, "") == -1);
 
+    // 7. Часть названия в середине и слишком длинный запрос.
+    check("Linear search: substring in the middle",
+        searchTasksByName(tasks, "ond ta").size() == 1);
+
+    check("Linear search: query longer than any name",
+        searchTasksByName(tasks, "First task and much more text").empty());
+
+    check("Linear search: several matches keep list order",
+        searchTasksByName(tasks, "task").size() == 3 &&
+        searchTasksByName(tasks, "task")[0].id == 1 &&
+        searchTasksByName(tasks, "task")[2].id == 10);
+
+    // 8. Одинаковые названия: бинарный поиск возвращает одну из них.
+    std::vector<Task> duplicates = {
+        {1, "Книга", 1, false, "2026-12-01"},
+        {2, "книга", 2, false, "2026-12-02"},
+        {3, "Фильм", 3, false, "2026-12-03"},
+        {4, "Фильм", 3, false, "2026-12-04"},
+        {5, "Яблоко", 4, false, "2026-12-05"}
+    };
+
+    int duplicateIndex = binarySearchByName(duplicates, "ФИЛЬМ");
+
+    check("Binary search: duplicate names, one of them is found",
+        duplicateIndex == 2 || duplicateIndex == 3);
+
+    check("Linear search: duplicate names, all are found",
+        searchTasksByName(duplicates, "фильм").size() == 2);
+
+    // 9. Кириллица в обоих алгоритмах.
+    check("Linear search: Cyrillic, upper case query",
+        searchTasksByName(duplicates, "КНИГА").size() == 2);
+
+    check("Binary search: Cyrillic, first element",
+        binarySearchByName(duplicates, "книга") == 0 ||
+        binarySearchByName(duplicates, "книга") == 1);
+
+    check("Binary search: Cyrillic, last element",
+        binarySearchByName(duplicates, "яблоко") == 4);
+
+    check("Binary search: Cyrillic, missing name",
+        binarySearchByName(duplicates, "груша") == -1);
+
+    // 10. Поиск не изменяет исходный список.
+    std::vector<Task> before = tasks;
+    searchTasksByName(tasks, "task");
+    binarySearchByName(sortedTasks, "Last task");
+
+    check("Search does not modify the list",
+        tasks.size() == before.size() && tasks[0].id == before[0].id);
+
     // Итог.
     std::cout << "\nPassed: " << passed << '\n';
     std::cout << "Failed: " << failed << '\n';
