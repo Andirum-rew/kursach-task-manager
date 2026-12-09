@@ -1,0 +1,321 @@
+Category,Algorithm,Field,Pattern,Size,N,Repetitions,AverageTime_us
+Search,Linear,name,first,100,100,1000,5.7120
+Search,Binary,name,first,100,100,1000,0.2724
+Search,Linear,name,middle,100,100,1000,5.7012
+Search,Binary,name,middle,100,100,1000,0.2766
+Search,Linear,name,last,100,100,1000,5.5253
+Search,Binary,name,last,100,100,1000,0.2758
+Search,Linear,name,missing,100,100,1000,5.2918
+Search,Binary,name,missing,100,100,1000,0.2017
+Sorting,QuickSort,priority,random,100,100,30,19.6667
+Sorting,InsertionSort,priority,random,100,100,30,71.6767
+Sorting,MergeSort,priority,random,100,100,30,39.0600
+Sorting,QuickSort,priority,sorted,100,100,30,11.8133
+Sorting,InsertionSort,priority,sorted,100,100,30,7.8567
+Sorting,MergeSort,priority,sorted,100,100,30,3.2600
+Sorting,QuickSort,priority,reversed,100,100,30,14.4600
+Sorting,InsertionSort,priority,reversed,100,100,30,104.2833
+Sorting,MergeSort,priority,reversed,100,100,30,25.6633
+Sorting,QuickSort,name,random,100,100,30,39.3467
+Sorting,InsertionSort,name,random,100,100,30,12.7100
+Sorting,MergeSort,name,random,100,100,30,9.0167
+Sorting,QuickSort,name,sorted,100,100,30,39.3200
+Sorting,InsertionSort,name,sorted,100,100,30,12.6667
+Sorting,MergeSort,name,sorted,100,100,30,7.9567
+Sorting,QuickSort,name,reversed,100,100,30,53.8933
+Sorting,InsertionSort,name,reversed,100,100,30,317.3333
+Sorting,MergeSort,name,reversed,100,100,30,45.9367
+Sorting,QuickSort,deadline,random,100,100,30,17.5900
+Sorting,InsertionSort,deadline,random,100,100,30,68.7833
+Sorting,MergeSort,deadline,random,100,100,30,28.9067
+Sorting,QuickSort,deadline,sorted,100,100,30,13.5767
+Sorting,InsertionSort,deadline,sorted,100,100,30,8.8400
+Sorting,MergeSort,deadline,sorted,100,100,30,4.1533
+Sorting,QuickSort,deadline,reversed,100,100,30,19.7400
+Sorting,InsertionSort,deadline,reversed,100,100,30,139.2033
+Sorting,MergeSort,deadline,reversed,100,100,30,28.9400
+TopN_FullSort,QuickSort,priority,random,100,1,30,16.8400
+TopN_BST_build,BST original,priority,random,100,1,5,31.8200
+TopN_BST_build,BST patched,priority,random,100,1,5,21.4200
+TopN_BST_query,BST patched,priority,random,100,1,1000,0.1045
+TopN_sort_query,QuickSort,priority,random,100,1,1000,15.6492
+TopN_FullSort,QuickSort,priority,random,100,10,30,15.4200
+TopN_BST_build,BST original,priority,random,100,10,5,30.4800
+TopN_BST_build,BST patched,priority,random,100,10,5,21.4000
+TopN_BST_query,BST patched,priority,random,100,10,1000,0.9381
+TopN_sort_query,QuickSort,priority,random,100,10,1000,15.5478
+TopN_FullSort,QuickSort,priority,random,100,100,30,15.4900
+TopN_BST_build,BST original,priority,random,100,100,5,40.8000
+TopN_BST_build,BST patched,priority,random,100,100,5,28.7400
+TopN_BST_query,BST patched,priority,random,100,100,1000,5.9162
+TopN_sort_query,QuickSort,priority,random,100,100,1000,15.5079
+Search,Linear,name,first,500,500,1000,27.9495
+Search,Binary,name,first,500,500,1000,0.3608
+Search,Linear,name,middle,500,500,1000,27.7133
+Search,Binary,name,middle,500,500,1000,0.3596
+Search,Linear,name,last,500,500,1000,26.9310
+Search,Binary,name,last,500,500,1000,0.3499
+Search,Linear,name,missing,500,500,1000,31.2438
+Search,Binary,name,missing,500,500,1000,0.2340
+Sorting,QuickSort,priority,random,500,500,30,82.3500
+Sorting,InsertionSort,priority,random,500,500,30,1067.8333
+Sorting,MergeSort,priority,random,500,500,30,160.0967
+Sorting,QuickSort,priority,sorted,500,500,30,118.1633
+Sorting,InsertionSort,priority,sorted,500,500,30,39.2400
+Sorting,MergeSort,priority,sorted,500,500,30,30.8767
+Sorting,QuickSort,priority,reversed,500,500,30,101.6400
+Sorting,InsertionSort,priority,reversed,500,500,30,2414.4233
+Sorting,MergeSort,priority,reversed,500,500,30,171.3233
+Sorting,QuickSort,name,random,500,500,30,237.7933
+Sorting,InsertionSort,name,random,500,500,30,64.0300
+Sorting,MergeSort,name,random,500,500,30,56.3433
+Sorting,QuickSort,name,sorted,500,500,30,236.7733
+Sorting,InsertionSort,name,sorted,500,500,30,64.1267
+Sorting,MergeSort,name,sorted,500,500,30,54.8233
+Sorting,QuickSort,name,reversed,500,500,30,387.6067
+Sorting,InsertionSort,name,reversed,500,500,30,7215.1233
+Sorting,MergeSort,name,reversed,500,500,30,299.2200
+Sorting,QuickSort,deadline,random,500,500,30,110.0400
+Sorting,InsertionSort,deadline,random,500,500,30,1562.5267
+Sorting,MergeSort,deadline,random,500,500,30,202.6100
+Sorting,QuickSort,deadline,sorted,500,500,30,79.2400
+Sorting,InsertionSort,deadline,sorted,500,500,30,42.9933
+Sorting,MergeSort,deadline,sorted,500,500,30,33.8000
+Sorting,QuickSort,deadline,reversed,500,500,30,137.8233
+Sorting,InsertionSort,deadline,reversed,500,500,30,3309.7267
+Sorting,MergeSort,deadline,reversed,500,500,30,186.6633
+TopN_FullSort,QuickSort,priority,random,500,1,30,115.8167
+TopN_BST_build,BST original,priority,random,500,1,5,474.9200
+TopN_BST_build,BST patched,priority,random,500,1,5,149.8800
+TopN_BST_query,BST patched,priority,random,500,1,1000,0.1134
+TopN_sort_query,QuickSort,priority,random,500,1,1000,93.2140
+TopN_FullSort,QuickSort,priority,random,500,10,30,119.8633
+TopN_BST_build,BST original,priority,random,500,10,5,490.1000
+TopN_BST_build,BST patched,priority,random,500,10,5,147.3600
+TopN_BST_query,BST patched,priority,random,500,10,1000,0.6765
+TopN_sort_query,QuickSort,priority,random,500,10,1000,98.7783
+TopN_FullSort,QuickSort,priority,random,500,100,30,108.8033
+TopN_BST_build,BST original,priority,random,500,100,5,525.5200
+TopN_BST_build,BST patched,priority,random,500,100,5,153.9800
+TopN_BST_query,BST patched,priority,random,500,100,1000,5.7690
+TopN_sort_query,QuickSort,priority,random,500,100,1000,96.5245
+Search,Linear,name,first,1000,1000,1000,55.0974
+Search,Binary,name,first,1000,1000,1000,0.4059
+Search,Linear,name,middle,1000,1000,1000,54.8080
+Search,Binary,name,middle,1000,1000,1000,0.4102
+Search,Linear,name,last,1000,1000,1000,52.9684
+Search,Binary,name,last,1000,1000,1000,0.3511
+Search,Linear,name,missing,1000,1000,1000,52.1619
+Search,Binary,name,missing,1000,1000,1000,0.2615
+Sorting,QuickSort,priority,random,1000,1000,10,180.2100
+Sorting,InsertionSort,priority,random,1000,1000,10,3836.8800
+Sorting,MergeSort,priority,random,1000,1000,10,333.7500
+Sorting,QuickSort,priority,sorted,1000,1000,10,125.0300
+Sorting,InsertionSort,priority,sorted,1000,1000,10,78.4400
+Sorting,MergeSort,priority,sorted,1000,1000,10,37.9000
+Sorting,QuickSort,priority,reversed,1000,1000,10,242.3700
+Sorting,InsertionSort,priority,reversed,1000,1000,10,9612.0800
+Sorting,MergeSort,priority,reversed,1000,1000,10,344.0500
+Sorting,QuickSort,name,random,1000,1000,10,520.5100
+Sorting,InsertionSort,name,random,1000,1000,10,128.4900
+Sorting,MergeSort,name,random,1000,1000,10,85.6600
+Sorting,QuickSort,name,sorted,1000,1000,10,525.8300
+Sorting,InsertionSort,name,sorted,1000,1000,10,128.4100
+Sorting,MergeSort,name,sorted,1000,1000,10,84.7500
+Sorting,QuickSort,name,reversed,1000,1000,10,871.0800
+Sorting,InsertionSort,name,reversed,1000,1000,10,28615.9000
+Sorting,MergeSort,name,reversed,1000,1000,10,620.4600
+Sorting,QuickSort,deadline,random,1000,1000,10,260.9900
+Sorting,InsertionSort,deadline,random,1000,1000,10,6477.5300
+Sorting,MergeSort,deadline,random,1000,1000,10,433.7800
+Sorting,QuickSort,deadline,sorted,1000,1000,10,171.2200
+Sorting,InsertionSort,deadline,sorted,1000,1000,10,92.7700
+Sorting,MergeSort,deadline,sorted,1000,1000,10,52.1500
+Sorting,QuickSort,deadline,reversed,1000,1000,10,312.7300
+Sorting,InsertionSort,deadline,reversed,1000,1000,10,13149.0100
+Sorting,MergeSort,deadline,reversed,1000,1000,10,388.7200
+TopN_FullSort,QuickSort,priority,random,1000,1,10,243.9000
+TopN_BST_build,BST original,priority,random,1000,1,5,1799.1400
+TopN_BST_build,BST patched,priority,random,1000,1,5,302.9600
+TopN_BST_query,BST patched,priority,random,1000,1,1000,0.1263
+TopN_sort_query,QuickSort,priority,random,1000,1,1000,225.5497
+TopN_FullSort,QuickSort,priority,random,1000,10,10,238.4500
+TopN_BST_build,BST original,priority,random,1000,10,5,1822.5800
+TopN_BST_build,BST patched,priority,random,1000,10,5,289.0600
+TopN_BST_query,BST patched,priority,random,1000,10,1000,0.6369
+TopN_sort_query,QuickSort,priority,random,1000,10,1000,222.6379
+TopN_FullSort,QuickSort,priority,random,1000,100,10,239.8200
+TopN_BST_build,BST original,priority,random,1000,100,5,1832.5000
+TopN_BST_build,BST patched,priority,random,1000,100,5,304.3000
+TopN_BST_query,BST patched,priority,random,1000,100,1000,5.8252
+TopN_sort_query,QuickSort,priority,random,1000,100,1000,223.4967
+TopN_FullSort,QuickSort,priority,random,1000,1000,10,240.9400
+TopN_BST_build,BST original,priority,random,1000,1000,5,2036.0000
+TopN_BST_build,BST patched,priority,random,1000,1000,5,353.3600
+TopN_BST_query,BST patched,priority,random,1000,1000,1000,62.3854
+TopN_sort_query,QuickSort,priority,random,1000,1000,1000,223.4196
+Search,Linear,name,first,5000,5000,1000,273.7745
+Search,Binary,name,first,5000,5000,1000,0.5675
+Search,Linear,name,middle,5000,5000,1000,275.5846
+Search,Binary,name,middle,5000,5000,1000,0.5223
+Search,Linear,name,last,5000,5000,1000,268.1051
+Search,Binary,name,last,5000,5000,1000,0.4505
+Search,Linear,name,missing,5000,5000,1000,261.4047
+Search,Binary,name,missing,5000,5000,1000,0.3449
+Sorting,QuickSort,priority,random,5000,5000,3,1136.7333
+Sorting,InsertionSort,priority,random,5000,5000,3,97136.4667
+Sorting,MergeSort,priority,random,5000,5000,3,2277.6333
+Sorting,QuickSort,priority,sorted,5000,5000,3,776.7667
+Sorting,InsertionSort,priority,sorted,5000,5000,3,423.3000
+Sorting,MergeSort,priority,sorted,5000,5000,3,245.8000
+Sorting,QuickSort,priority,reversed,5000,5000,3,1574.0667
+Sorting,InsertionSort,priority,reversed,5000,5000,3,243613.6667
+Sorting,MergeSort,priority,reversed,5000,5000,3,2240.7000
+Sorting,QuickSort,name,random,5000,5000,3,3206.0000
+Sorting,InsertionSort,name,random,5000,5000,3,683.7667
+Sorting,MergeSort,name,random,5000,5000,3,444.8667
+Sorting,QuickSort,name,sorted,5000,5000,3,3186.1333
+Sorting,InsertionSort,name,sorted,5000,5000,3,687.3333
+Sorting,MergeSort,name,sorted,5000,5000,3,453.9333
+Sorting,QuickSort,name,reversed,5000,5000,3,5582.7333
+Sorting,InsertionSort,name,reversed,5000,5000,3,676804.3333
+Sorting,MergeSort,name,reversed,5000,5000,3,3685.1667
+Sorting,QuickSort,deadline,random,5000,5000,3,1497.7333
+Sorting,InsertionSort,deadline,random,5000,5000,3,161255.6333
+Sorting,MergeSort,deadline,random,5000,5000,3,2585.3333
+Sorting,QuickSort,deadline,sorted,5000,5000,3,1022.3000
+Sorting,InsertionSort,deadline,sorted,5000,5000,3,438.7667
+Sorting,MergeSort,deadline,sorted,5000,5000,3,215.2333
+Sorting,QuickSort,deadline,reversed,5000,5000,3,2004.1000
+Sorting,InsertionSort,deadline,reversed,5000,5000,3,337310.8667
+Sorting,MergeSort,deadline,reversed,5000,5000,3,2355.9000
+TopN_FullSort,QuickSort,priority,random,5000,1,3,1605.1667
+TopN_BST_build,BST original,priority,random,5000,1,2,57447.3500
+TopN_BST_build,BST patched,priority,random,5000,1,2,1604.8500
+TopN_BST_query,BST patched,priority,random,5000,1,1000,0.1371
+TopN_sort_query,QuickSort,priority,random,5000,1,1000,1556.3520
+TopN_FullSort,QuickSort,priority,random,5000,10,3,1596.1000
+TopN_BST_build,BST original,priority,random,5000,10,2,60379.6500
+TopN_BST_build,BST patched,priority,random,5000,10,2,1774.1000
+TopN_BST_query,BST patched,priority,random,5000,10,1000,0.6781
+TopN_sort_query,QuickSort,priority,random,5000,10,1000,1525.0387
+TopN_FullSort,QuickSort,priority,random,5000,100,3,1554.7333
+TopN_BST_build,BST original,priority,random,5000,100,2,53004.9500
+TopN_BST_build,BST patched,priority,random,5000,100,2,1911.0000
+TopN_BST_query,BST patched,priority,random,5000,100,1000,6.4948
+TopN_sort_query,QuickSort,priority,random,5000,100,1000,1496.2495
+TopN_FullSort,QuickSort,priority,random,5000,1000,3,1521.3000
+TopN_BST_build,BST original,priority,random,5000,1000,2,55083.5000
+TopN_BST_build,BST patched,priority,random,5000,1000,2,2077.6500
+TopN_BST_query,BST patched,priority,random,5000,1000,1000,77.9076
+TopN_sort_query,QuickSort,priority,random,5000,1000,1000,1488.6721
+Search,Linear,name,first,10000,10000,1000,570.1064
+Search,Binary,name,first,10000,10000,1000,0.5555
+Search,Linear,name,middle,10000,10000,1000,547.3232
+Search,Binary,name,middle,10000,10000,1000,0.7223
+Search,Linear,name,last,10000,10000,1000,529.0260
+Search,Binary,name,last,10000,10000,1000,0.4326
+Search,Linear,name,missing,10000,10000,1000,568.3887
+Search,Binary,name,missing,10000,10000,1000,0.3610
+Sorting,QuickSort,priority,random,10000,10000,2,2409.7500
+Sorting,InsertionSort,priority,random,10000,10000,2,385316.1000
+Sorting,MergeSort,priority,random,10000,10000,2,4357.9000
+Sorting,QuickSort,priority,sorted,10000,10000,2,1692.4500
+Sorting,InsertionSort,priority,sorted,10000,10000,2,808.7500
+Sorting,MergeSort,priority,sorted,10000,10000,2,434.9000
+Sorting,QuickSort,priority,reversed,10000,10000,2,3414.8000
+Sorting,InsertionSort,priority,reversed,10000,10000,2,971374.5500
+Sorting,MergeSort,priority,reversed,10000,10000,2,4549.3000
+Sorting,QuickSort,name,random,10000,10000,2,6803.4000
+Sorting,InsertionSort,name,random,10000,10000,2,1292.7500
+Sorting,MergeSort,name,random,10000,10000,2,911.8000
+Sorting,QuickSort,name,sorted,10000,10000,2,6810.7500
+Sorting,InsertionSort,name,sorted,10000,10000,2,1298.7500
+Sorting,MergeSort,name,sorted,10000,10000,2,908.8500
+Sorting,QuickSort,name,reversed,10000,10000,2,12212.1000
+Sorting,InsertionSort,name,reversed,10000,10000,2,2653632.2000
+Sorting,MergeSort,name,reversed,10000,10000,2,7736.0500
+Sorting,QuickSort,deadline,random,10000,10000,2,3188.1000
+Sorting,InsertionSort,deadline,random,10000,10000,2,691309.7000
+Sorting,MergeSort,deadline,random,10000,10000,2,5699.3500
+Sorting,QuickSort,deadline,sorted,10000,10000,2,2163.0000
+Sorting,InsertionSort,deadline,sorted,10000,10000,2,861.8000
+Sorting,MergeSort,deadline,sorted,10000,10000,2,478.9500
+Sorting,QuickSort,deadline,reversed,10000,10000,2,4286.3000
+Sorting,InsertionSort,deadline,reversed,10000,10000,2,1344117.1000
+Sorting,MergeSort,deadline,reversed,10000,10000,2,5058.5500
+TopN_FullSort,QuickSort,priority,random,10000,1,2,3975.3000
+TopN_BST_build,BST original,priority,random,10000,1,2,332178.7000
+TopN_BST_build,BST patched,priority,random,10000,1,2,3739.7500
+TopN_BST_query,BST patched,priority,random,10000,1,1000,0.1272
+TopN_sort_query,QuickSort,priority,random,10000,1,1000,2858.6898
+TopN_FullSort,QuickSort,priority,random,10000,10,2,3210.4000
+TopN_BST_build,BST original,priority,random,10000,10,2,346651.5500
+TopN_BST_build,BST patched,priority,random,10000,10,2,3879.1500
+TopN_BST_query,BST patched,priority,random,10000,10,1000,0.6949
+TopN_sort_query,QuickSort,priority,random,10000,10,1000,2819.2495
+TopN_FullSort,QuickSort,priority,random,10000,100,2,3105.7000
+TopN_BST_build,BST original,priority,random,10000,100,2,332369.3000
+TopN_BST_build,BST patched,priority,random,10000,100,2,3666.1500
+TopN_BST_query,BST patched,priority,random,10000,100,1000,5.8390
+TopN_sort_query,QuickSort,priority,random,10000,100,1000,2893.2647
+TopN_FullSort,QuickSort,priority,random,10000,1000,2,3224.1000
+TopN_BST_build,BST original,priority,random,10000,1000,2,335970.3500
+TopN_BST_build,BST patched,priority,random,10000,1000,2,5285.6000
+TopN_BST_query,BST patched,priority,random,10000,1000,1000,78.9510
+TopN_sort_query,QuickSort,priority,random,10000,1000,1000,2919.4291
+Search,Linear,name,first,50000,50000,1000,2741.6140
+Search,Binary,name,first,50000,50000,1000,0.6278
+Search,Linear,name,middle,50000,50000,1000,2722.4789
+Search,Binary,name,middle,50000,50000,1000,0.6332
+Search,Linear,name,last,50000,50000,1000,2633.6157
+Search,Binary,name,last,50000,50000,1000,0.4908
+Search,Linear,name,missing,50000,50000,1000,2617.6023
+Search,Binary,name,missing,50000,50000,1000,0.4121
+Sorting,QuickSort,priority,random,50000,50000,1,17738.4000
+Sorting,InsertionSort,priority,random,50000,50000,1,9651613.6000
+Sorting,MergeSort,priority,random,50000,50000,1,26808.5000
+Sorting,QuickSort,priority,sorted,50000,50000,1,10416.0000
+Sorting,InsertionSort,priority,sorted,50000,50000,1,4651.4000
+Sorting,MergeSort,priority,sorted,50000,50000,1,3013.9000
+Sorting,QuickSort,priority,reversed,50000,50000,1,20732.0000
+Sorting,InsertionSort,priority,reversed,50000,50000,1,24355786.5000
+Sorting,MergeSort,priority,reversed,50000,50000,1,28308.5000
+Sorting,QuickSort,name,random,50000,50000,1,40036.1000
+Sorting,InsertionSort,name,random,50000,50000,1,7384.0000
+Sorting,MergeSort,name,random,50000,50000,1,5455.2000
+Sorting,QuickSort,name,sorted,50000,50000,1,40056.3000
+Sorting,InsertionSort,name,sorted,50000,50000,1,7330.8000
+Sorting,MergeSort,name,sorted,50000,50000,1,5544.9000
+Sorting,QuickSort,name,reversed,50000,50000,1,71437.8000
+Sorting,InsertionSort,name,reversed,50000,50000,1,63643118.8000
+Sorting,MergeSort,name,reversed,50000,50000,1,46219.7000
+Sorting,QuickSort,deadline,random,50000,50000,1,18773.9000
+Sorting,InsertionSort,deadline,random,50000,50000,1,16137069.3000
+Sorting,MergeSort,deadline,random,50000,50000,1,34086.3000
+Sorting,QuickSort,deadline,sorted,50000,50000,1,12986.1000
+Sorting,InsertionSort,deadline,sorted,50000,50000,1,5110.1000
+Sorting,MergeSort,deadline,sorted,50000,50000,1,3942.9000
+Sorting,QuickSort,deadline,reversed,50000,50000,1,25806.6000
+Sorting,InsertionSort,deadline,reversed,50000,50000,1,35128707.4000
+Sorting,MergeSort,deadline,reversed,50000,50000,1,36924.2000
+TopN_FullSort,QuickSort,priority,random,50000,1,1,26905.3000
+TopN_BST_build,BST original,priority,random,50000,1,1,15416757.8000
+TopN_BST_build,BST patched,priority,random,50000,1,1,40290.1000
+TopN_BST_query,BST patched,priority,random,50000,1,1000,0.1396
+TopN_sort_query,QuickSort,priority,random,50000,1,1000,21604.9695
+TopN_FullSort,QuickSort,priority,random,50000,10,1,21612.0000
+TopN_BST_build,BST original,priority,random,50000,10,1,15081336.5000
+TopN_BST_build,BST patched,priority,random,50000,10,1,28359.8000
+TopN_BST_query,BST patched,priority,random,50000,10,1000,0.6728
+TopN_sort_query,QuickSort,priority,random,50000,10,1000,19559.6160
+TopN_FullSort,QuickSort,priority,random,50000,100,1,20832.9000
+TopN_BST_build,BST original,priority,random,50000,100,1,14886188.9000
+TopN_BST_build,BST patched,priority,random,50000,100,1,28934.9000
+TopN_BST_query,BST patched,priority,random,50000,100,1000,6.8912
+TopN_sort_query,QuickSort,priority,random,50000,100,1000,19590.0823
+TopN_FullSort,QuickSort,priority,random,50000,1000,1,20784.5000
+TopN_BST_build,BST original,priority,random,50000,1000,1,14958295.2000
+TopN_BST_build,BST patched,priority,random,50000,1000,1,27799.4000
+TopN_BST_query,BST patched,priority,random,50000,1000,1000,76.4748
+TopN_sort_query,QuickSort,priority,random,50000,1000,1000,19644.9576

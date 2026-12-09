@@ -189,3 +189,17 @@ add_test(NAME users_test COMMAND users_test)
 
 # ===== Role B: BST, dependency graph, statistics =====
 include(roleb.cmake)
+
+# Расширенный бенчмарк (Role A): поиск, сортировки, Top-N, сравнение с BST Role B.
+add_executable(benchmark
+    bench/benchmark.cpp
+    src/bst.cpp
+    src/task.cpp
+    src/search.cpp
+    src/sorting.cpp
+)
+
+target_link_libraries(benchmark PRIVATE text_utils)
+target_include_directories(benchmark PRIVATE
+    include
+)
