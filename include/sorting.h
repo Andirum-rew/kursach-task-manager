@@ -12,10 +12,22 @@ enum class SortField {
     NAME
 };
 
+// Sort direction. For PRIORITY, ASC puts priority 1 (the highest) first.
+enum class SortOrder {
+    ASC,
+    DESC
+};
+
 // Quick Sort
 void quickSort(
     std::vector<Task>& tasks,
     SortField field
+);
+
+void quickSort(
+    std::vector<Task>& tasks,
+    SortField field,
+    SortOrder order
 );
 
 // Insertion Sort
@@ -24,10 +36,22 @@ void insertionSort(
     SortField field
 );
 
+void insertionSort(
+    std::vector<Task>& tasks,
+    SortField field,
+    SortOrder order
+);
+
 // Merge Sort
 void mergeSort(
     std::vector<Task>& tasks,
     SortField field
+);
+
+void mergeSort(
+    std::vector<Task>& tasks,
+    SortField field,
+    SortOrder order
 );
 
 

@@ -4,6 +4,13 @@
 #include <string>
 #include <vector>
 
+// Проверяет дату в формате YYYY-MM-DD (с учётом високосных годов).
+bool isValidDate(const std::string& date);
+
+// Возвращает следующий свободный ID: максимальный + 1 (для пустого списка — 1).
+// Возвращает 0, если ID исчерпаны (максимальный равен INT_MAX).
+int generateNextId(const std::vector<Task>& tasks);
+
 bool validateTask(const Task& task, std::string& error);
 
 bool validateTasks(

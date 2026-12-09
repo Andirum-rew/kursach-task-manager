@@ -158,3 +158,31 @@ target_compile_definitions(data_files_test PRIVATE
 )
 
 add_test(NAME data_files_test COMMAND data_files_test)
+
+
+# Users: authentication (crypto + users), no HTTP
+find_package(Threads REQUIRED)
+
+add_library(auth STATIC
+    src/crypto.cpp
+    src/users.cpp
+)
+
+target_include_directories(auth PUBLIC
+    include
+    third_party
+)
+
+target_link_libraries(auth PUBLIC text_utils Threads::Threads)
+
+add_executable(crypto_test tests/crypto_test.cpp)
+target_link_libraries(crypto_test PRIVATE auth)
+add_test(NAME crypto_test COMMAND crypto_test)
+
+add_executable(users_test
+    src/task.cpp
+    src/storage.cpp
+    tests/users_test.cpp
+)
+target_link_libraries(users_test PRIVATE auth)
+add_test(NAME users_test COMMAND users_test)

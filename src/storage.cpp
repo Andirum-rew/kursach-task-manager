@@ -19,11 +19,15 @@ using json = nlohmann::json;
 // Вспомогательные функции
 // --------------------------------------------------
 
+namespace {
+
 // Проверяет, является ли год високосным
 bool isLeapYear(int year) {
     return (year % 400 == 0) ||
            (year % 4 == 0 && year % 100 != 0);
 }
+
+} // namespace
 
 // Проверяет дату в формате YYYY-MM-DD
 bool isValidDate(const std::string& date) {
@@ -63,6 +67,8 @@ bool isValidDate(const std::string& date) {
 
     return day >= 1 && day <= maxDay;
 }
+
+namespace {
 
 // Преобразует строку в целое число
 bool parseInt(const std::string& str, int& value) {
@@ -254,6 +260,8 @@ std::string escapeCSV(const std::string& value) {
     result += '"';
     return result;
 }
+
+} // namespace
 
 // --------------------------------------------------
 // Проверка одной задачи
@@ -789,4 +797,25 @@ bool deleteTask(std::vector<Task>& tasks,
 
     error = "Задача с ID " + std::to_string(id) + " не найдена.";
     return false;
+}
+
+// --------------------------------------------------
+// Генерация ID
+// --------------------------------------------------
+
+int generateNextId(const std::vector<Task>& tasks) {
+    int maxId = 0;
+
+    for (const Task& task : tasks) {
+        if (task.id > maxId) {
+            maxId = task.id;
+        }
+    }
+
+    // Переполнение int: свободного ID больше нет.
+    if (maxId == INT_MAX) {
+        return 0;
+    }
+
+    return maxId + 1;
 }

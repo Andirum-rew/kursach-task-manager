@@ -1,5 +1,3 @@
-
-
 #include <utility>
 #include "sorting.h"
 
@@ -46,203 +44,171 @@ static bool taskLess(
 }
 
 
+// Ключ сортировки: поле и направление.
+// При DESC порядок меняется целиком, включая тай-брейк по id,
+// поэтому результат всегда однозначен.
+namespace {
+
+struct SortKey {
+    SortField field;
+    SortOrder order;
+};
+
+bool before(const Task& a, const Task& b, const SortKey& key) {
+    return key.order == SortOrder::ASC
+        ? taskLess(a, b, key.field)
+        : taskLess(b, a, key.field);
+}
+
 // QUICK SORT
 
-static int partition(
-    std::vector<Task>& tasks,
-    int low,
-    int high,
-    SortField field
-) {
-    // Выбираем три позиции:
-    // первый, средний и последний элементы.
+int partition(std::vector<Task>& tasks, int low, int high,
+              const SortKey& key) {
+    // Медиана трёх: первый, средний и последний элементы.
     int middle = low + (high - low) / 2;
 
-    // Сравниваем первый и средний элементы.
-    if (taskLess(tasks[middle], tasks[low], field)) {
+    if (before(tasks[middle], tasks[low], key)) {
         std::swap(tasks[low], tasks[middle]);
     }
-
-    // Сравниваем первый и последний элементы.
-    if (taskLess(tasks[high], tasks[low], field)) {
+    if (before(tasks[high], tasks[low], key)) {
         std::swap(tasks[low], tasks[high]);
     }
-
-    // Сравниваем средний и последний элементы.
-    if (taskLess(tasks[high], tasks[middle], field)) {
+    if (before(tasks[high], tasks[middle], key)) {
         std::swap(tasks[middle], tasks[high]);
     }
 
-    // Теперь средний элемент содержит медиану
-    // из первоначальных первого, среднего и последнего.
-    // Перемещаем его в конец, чтобы использовать
-    // существующее разбиение Ломуто.
+    // Медиана в середине; переносим её в конец для разбиения Ломуто.
     std::swap(tasks[middle], tasks[high]);
 
-    Task pivot = tasks[high];
+    // Опорный элемент — индекс, а не копия: swap'ы внутри цикла
+    // не затрагивают позицию high, поэтому tasks[high] не меняется.
+    const Task& pivot = tasks[high];
 
     int i = low - 1;
-
-    // Распределяем элементы относительно pivot.
     for (int j = low; j < high; j++) {
-        if (taskLess(tasks[j], pivot, field)) {
+        if (before(tasks[j], pivot, key)) {
             i++;
             std::swap(tasks[i], tasks[j]);
         }
     }
 
-    // Ставим pivot на его окончательную позицию.
     std::swap(tasks[i + 1], tasks[high]);
-
     return i + 1;
 }
 
-static void quickSortRecursive(
-    std::vector<Task>& tasks,
-    int low,
-    int high,
-    SortField field
-) {
-    if (low < high) {
-        int pivotIndex = partition(tasks, low, high, field);
+// Рекурсия идёт только в меньшую часть, большая обрабатывается циклом.
+// Глубина стека не превышает log2(n) даже на неудачных данных.
+void quickSortRecursive(std::vector<Task>& tasks, int low, int high,
+                        const SortKey& key) {
+    while (low < high) {
+        int p = partition(tasks, low, high, key);
 
-        quickSortRecursive(
-            tasks, low, pivotIndex - 1, field
-        );
-
-        quickSortRecursive(
-            tasks, pivotIndex + 1, high, field
-        );
-    }
-}
-
-
-void quickSort(
-    std::vector<Task>& tasks,
-    SortField field
-) {
-    if (tasks.empty()) {
-        return;
-    }
-
-    quickSortRecursive(
-        tasks,
-        0,
-        static_cast<int>(tasks.size()) - 1,
-        field
-    );
-}
-
-
-// INSERTION SORT
-
-void insertionSort(
-    std::vector<Task>& tasks,
-    SortField field
-) {
-    for (int i = 1; i < static_cast<int>(tasks.size()); i++) {
-        Task key = tasks[i];
-
-        int j = i - 1;
-
-        while (j >= 0 && taskLess(key, tasks[j], field)) {
-            tasks[j + 1] = tasks[j];
-            j--;
+        if (p - low < high - p) {
+            quickSortRecursive(tasks, low, p - 1, key);
+            low = p + 1;
+        } else {
+            quickSortRecursive(tasks, p + 1, high, key);
+            high = p - 1;
         }
-
-        tasks[j + 1] = key;
     }
 }
-
 
 // MERGE SORT
 
-static void merge(
-    std::vector<Task>& tasks,
-    int left,
-    int middle,
-    int right,
-    SortField field
-) {
-    std::vector<Task> leftPart;
-    std::vector<Task> rightPart;
+// buffer — общий вспомогательный массив длиной n, создаётся один раз.
+void merge(std::vector<Task>& tasks, std::vector<Task>& buffer,
+           int left, int middle, int right, const SortKey& key) {
+    // Уже упорядочено: слияние не нужно (ускоряет почти отсортированные данные).
+    if (!before(tasks[middle + 1], tasks[middle], key)) {
+        return;
+    }
 
     for (int i = left; i <= middle; i++) {
-        leftPart.push_back(tasks[i]);
+        buffer[i] = tasks[i];
     }
 
-    for (int i = middle + 1; i <= right; i++) {
-        rightPart.push_back(tasks[i]);
-    }
-
-    int i = 0;
-    int j = 0;
+    int i = left;
+    int j = middle + 1;
     int k = left;
 
-    while (i < static_cast<int>(leftPart.size()) &&
-           j < static_cast<int>(rightPart.size())) {
-
-        if (!taskLess(rightPart[j], leftPart[i], field)) {
-            tasks[k] = leftPart[i];
-            i++;
+    while (i <= middle && j <= right) {
+        if (!before(tasks[j], buffer[i], key)) {
+            tasks[k++] = buffer[i++];
+        } else {
+            tasks[k++] = tasks[j++];
         }
-        else {
-            tasks[k] = rightPart[j];
-            j++;
-        }
-
-        k++;
     }
 
-    while (i < static_cast<int>(leftPart.size())) {
-        tasks[k] = leftPart[i];
-        i++;
-        k++;
-    }
-
-    while (j < static_cast<int>(rightPart.size())) {
-        tasks[k] = rightPart[j];
-        j++;
-        k++;
+    // Остаток правой части уже на своём месте.
+    while (i <= middle) {
+        tasks[k++] = buffer[i++];
     }
 }
 
-
-static void mergeSortRecursive(
-    std::vector<Task>& tasks,
-    int left,
-    int right,
-    SortField field
-) {
+void mergeSortRecursive(std::vector<Task>& tasks, std::vector<Task>& buffer,
+                        int left, int right, const SortKey& key) {
     if (left >= right) {
         return;
     }
 
     int middle = left + (right - left) / 2;
 
-    mergeSortRecursive(tasks, left, middle, field);
-    mergeSortRecursive(tasks, middle + 1, right, field);
-
-    merge(tasks, left, middle, right, field);
+    mergeSortRecursive(tasks, buffer, left, middle, key);
+    mergeSortRecursive(tasks, buffer, middle + 1, right, key);
+    merge(tasks, buffer, left, middle, right, key);
 }
 
+} // namespace
 
-void mergeSort(
-    std::vector<Task>& tasks,
-    SortField field
-) {
+void quickSort(std::vector<Task>& tasks, SortField field, SortOrder order) {
     if (tasks.empty()) {
         return;
     }
-
-    mergeSortRecursive(
-        tasks,
-        0,
-        static_cast<int>(tasks.size()) - 1,
-        field
-    );
+    quickSortRecursive(tasks, 0, static_cast<int>(tasks.size()) - 1,
+                       SortKey{field, order});
 }
 
+// INSERTION SORT
+
+void insertionSort(std::vector<Task>& tasks, SortField field,
+                   SortOrder order) {
+    const SortKey key{field, order};
+
+    for (int i = 1; i < static_cast<int>(tasks.size()); i++) {
+        Task current = tasks[i];
+
+        int j = i - 1;
+        while (j >= 0 && before(current, tasks[j], key)) {
+            tasks[j + 1] = tasks[j];
+            j--;
+        }
+        tasks[j + 1] = current;
+    }
+}
+
+void mergeSort(std::vector<Task>& tasks, SortField field, SortOrder order) {
+    if (tasks.size() < 2) {
+        return;
+    }
+
+    std::vector<Task> buffer(tasks.size());
+    mergeSortRecursive(tasks, buffer, 0, static_cast<int>(tasks.size()) - 1,
+                       SortKey{field, order});
+}
+
+
+// Версии без направления сохраняют прежний интерфейс (по возрастанию).
+void quickSort(std::vector<Task>& tasks, SortField field) {
+    quickSort(tasks, field, SortOrder::ASC);
+}
+
+void insertionSort(std::vector<Task>& tasks, SortField field) {
+    insertionSort(tasks, field, SortOrder::ASC);
+}
+
+void mergeSort(std::vector<Task>& tasks, SortField field) {
+    mergeSort(tasks, field, SortOrder::ASC);
+}
 
 // Get N tasks with the highest priority using full sorting.
 std::vector<Task> getTopNByPriority(
