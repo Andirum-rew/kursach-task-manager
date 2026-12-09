@@ -9,7 +9,7 @@
     "taskId": 4,
     "dependsOn": 4,
     "reason": "зависимость задачи от самой себя",
-    "expect": "400 или 409"
+    "expect": "400 Bad Request"
   },
   {
     "taskId": 3,
@@ -21,12 +21,12 @@
     "taskId": 99,
     "dependsOn": 1,
     "reason": "задачи 99 не существует",
-    "expect": "400 или 404"
+    "expect": "404 Not Found"
   },
   {
     "taskId": 1,
     "dependsOn": 99,
     "reason": "задачи 99 не существует",
-    "expect": "400 или 404"
+    "expect": "404 Not Found"
   }
 ]

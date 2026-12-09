@@ -1,0 +1,1064 @@
+openapi: 3.0.3
+
+info:
+  title: Task Manager-Library API
+  version: "1.2"
+  description: |
+    REST API приложения Task Manager-Library: личный менеджер задач с тегами (категории библиотеки:
+    книги, фильмы, сериалы, игры), зависимостями между задачами и входом по логину и паролю.
+
+    **Общие правила**
+
+    - Формат данных — JSON (кроме импорта файла: `multipart/form-data`). Кодировка UTF-8.
+    - Все маршруты, кроме регистрации, входа и выхода, требуют входа в систему. Без входа сервер
+      отвечает `401 Unauthorized`, а интерфейс перенаправляет пользователя на страницу входа.
+    - Вход выдаёт cookie `session` (`HttpOnly`, `SameSite=Strict`). Браузер отправляет её сам.
+    - Ролей нет: каждый пользователь видит и меняет только свои задачи и зависимости.
+    - `priority = 1` — наивысший приоритет, `priority = 5` — наименьший.
+    - Все ошибки возвращаются в одном формате (`ErrorResponse`).
+    - ID задачи выдаёт сервер.
+
+    **Порядок обработки `GET /tasks`:** сначала фильтры, затем поиск, затем сортировка.
+    Без `sortBy` задачи возвращаются в порядке возрастания ID.
+
+    **Статус пунктов.** Пункты с пометкой «Предложено» расширяют исходный контракт и требуют
+    согласования команды (Role B — сервер, Role G — интерфейс).
+  contact:
+    name: Команда проекта Task Manager-Library
+
+servers:
+  - url: http://localhost:8080/api
+    description: Локальный сервер
+
+tags:
+  - name: Auth
+    description: Регистрация, вход и выход
+  - name: Tasks
+    description: Задачи (CRUD)
+  - name: Search
+    description: Поиск, фильтрация, сортировка, Top-N
+  - name: Statistics
+    description: Статистика выполнения
+  - name: Import
+    description: Импорт задач из CSV и JSON
+  - name: Dependencies
+    description: Зависимости между задачами и рекомендованный порядок
+
+security:
+  - sessionCookie: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Регистрация пользователя
+      description: |
+        Создаёт пользователя. Логин уникален без учёта регистра.
+        После регистрации нужно войти (`POST /auth/login`).
+
+        Требования (при нарушении возвращается подробное сообщение):
+
+        - логин: 3–32 символа, латинские буквы, цифры и `_ . -`, начинается с буквы или цифры;
+        - пароль: 8–32 символа, без управляющих символов, не совпадает с логином.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+            example:
+              login: anna
+              password: password1
+      responses:
+        "201":
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+              example:
+                id: 1
+                login: anna
+        "400":
+          description: Логин или пароль не соответствует требованиям
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Пароль должен содержать от 8 до 32 символов.
+        "409":
+          description: Пользователь с таким логином уже существует
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: LOGIN_TAKEN
+                  message: Пользователь с таким логином уже существует.
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход в систему
+      description: |
+        Проверяет логин и пароль и выдаёт cookie `session`.
+
+        При **любой** неудаче (неверный пароль, несуществующий логин, пустые поля) сервер
+        возвращает один и тот же ответ с сообщением «Неверный логин или пароль». Требования
+        к длине пароля при входе не показываются.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+            example:
+              login: anna
+              password: password1
+      responses:
+        "200":
+          description: Вход выполнен
+          headers:
+            Set-Cookie:
+              description: "Сессия: `session=<токен>; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+              example:
+                id: 1
+                login: anna
+        "401":
+          description: Неверный логин или пароль
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: Неверный логин или пароль
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Выход из системы
+      description: |
+        Завершает сессию и удаляет cookie. Операция идемпотентна: повторный вызов и вызов
+        без входа тоже возвращают `204`.
+      security: []
+      responses:
+        "204":
+          description: Сессия завершена
+          headers:
+            Set-Cookie:
+              description: "Очистка cookie: `session=; Max-Age=0; Path=/`"
+              schema:
+                type: string
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Текущий пользователь
+      description: Позволяет интерфейсу проверить, выполнен ли вход (например, при открытии страницы).
+      responses:
+        "200":
+          description: Пользователь вошёл в систему
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+              example:
+                id: 1
+                login: anna
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /tasks:
+    get:
+      tags: [Tasks, Search]
+      summary: Список задач с поиском, фильтрацией и сортировкой
+      description: |
+        Возвращает задачи текущего пользователя. Все параметры необязательны и сочетаются друг с другом.
+
+        Порядок обработки: фильтры → поиск → сортировка. Без `sortBy` порядок — по возрастанию ID.
+
+        - `searchAlgorithm=linear` — поиск по части названия, без учёта регистра (латиница и кириллица).
+        - `searchAlgorithm=binary` — поиск по **полному** названию без учёта регистра. Сервер сам
+          сортирует копию списка по названию перед поиском. Если задач с таким названием несколько,
+          возвращается одна из них.
+        - `tags` можно повторять. `tagMatch=all` — нужны все теги (И), `any` — хотя бы один (ИЛИ).
+          Теги сравниваются без учёта регистра: «Книги» и «книги» — один тег.
+        - При равных значениях сортировка упорядочивает задачи по ID.
+      parameters:
+        - name: search
+          in: query
+          description: Текст для поиска в названии
+          schema:
+            type: string
+          example: книга
+        - name: searchAlgorithm
+          in: query
+          description: Алгоритм поиска
+          schema:
+            type: string
+            enum: [linear, binary]
+            default: linear
+        - name: status
+          in: query
+          description: Фильтр по статусу (`true` — выполненные)
+          schema:
+            type: boolean
+        - name: priority
+          in: query
+          description: Фильтр по точному значению приоритета
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: priorityMin
+          in: query
+          description: "**Предложено.** Нижняя граница приоритета (включительно)"
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: priorityMax
+          in: query
+          description: "**Предложено.** Верхняя граница приоритета (включительно)"
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: deadlineFrom
+          in: query
+          description: Начало диапазона срока (включительно)
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+          example: "2026-12-01"
+        - name: deadlineTo
+          in: query
+          description: Конец диапазона срока (включительно)
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+          example: "2026-12-31"
+        - name: overdue
+          in: query
+          description: "**Предложено.** `true` — только просроченные (срок раньше сегодняшнего, не выполнены)"
+          schema:
+            type: boolean
+        - name: dueToday
+          in: query
+          description: "**Предложено.** `true` — только невыполненные со сроком сегодня"
+          schema:
+            type: boolean
+        - name: tags
+          in: query
+          description: Фильтр по тегам. Параметр можно повторять
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+          example: [Книги, Образование]
+        - name: tagMatch
+          in: query
+          description: Способ сопоставления тегов
+          schema:
+            type: string
+            enum: [all, any]
+            default: all
+        - name: sortBy
+          in: query
+          description: Поле сортировки. Если не указано, сортировки нет
+          schema:
+            type: string
+            enum: [id, priority, deadline, name]
+        - name: sortOrder
+          in: query
+          description: Направление сортировки
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: sortAlgorithm
+          in: query
+          description: Алгоритм сортировки
+          schema:
+            type: string
+            enum: [quick, insertion, merge]
+            default: quick
+      responses:
+        "200":
+          description: Список задач (может быть пустым)
+          headers:
+            X-Elapsed-Microseconds:
+              description: "**Предложено.** Время поиска и сортировки на сервере в микросекундах (для анализа в отчёте)"
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+              example:
+                - id: 1
+                  name: Прочитать книгу
+                  priority: 2
+                  status: false
+                  deadline: "2026-12-14"
+                  tags: [Книги, Личное]
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      tags: [Tasks]
+      summary: Добавление задачи
+      description: ID назначает сервер. Срок обязателен. Если `tags` не указано, создаётся пустой список тегов.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+            example:
+              name: Прочитать книгу
+              priority: 2
+              status: false
+              deadline: "2026-12-14"
+              tags: [Книги, Личное]
+      responses:
+        "201":
+          description: Задача создана
+          headers:
+            Location:
+              description: Адрес созданной задачи
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      tags: [Tasks]
+      summary: Получение задачи по ID
+      responses:
+        "200":
+          description: Задача найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      tags: [Tasks]
+      summary: Редактирование задачи
+      description: |
+        Заменяет задачу целиком. ID изменить нельзя. Если `status` или `tags` не переданы,
+        они принимают значения по умолчанию (`false` и пустой список).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+            example:
+              name: Прочитать первую главу
+              priority: 2
+              status: false
+              deadline: "2026-12-15"
+              tags: [Книги, Образование]
+      responses:
+        "200":
+          description: Задача обновлена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Tasks]
+      summary: Удаление задачи
+      description: Задачу, у которой есть зависимости (она зависит от других или другие зависят от неё), удалить нельзя. Сначала нужно удалить связи.
+      responses:
+        "200":
+          description: Задача удалена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+              example:
+                message: Задача удалена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Удаление невозможно из-за существующих зависимостей
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: HAS_DEPENDENCIES
+                  message: Задача связана с другими задачами. Сначала удалите связи.
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/{id}/complete:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    patch:
+      tags: [Tasks]
+      summary: Отметить задачу выполненной
+      responses:
+        "200":
+          description: Статус изменён на «выполнена»
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/top:
+    get:
+      tags: [Search]
+      summary: N наиболее приоритетных задач
+      description: |
+        Возвращает `n` задач с наивысшим приоритетом (приоритет 1 — высший), при равном приоритете —
+        с меньшим ID.
+
+        - `method=sort` — полная сортировка;
+        - `method=bst` — двоичное дерево поиска.
+
+        Оба способа возвращают один и тот же результат. Если задач меньше `n`, возвращаются все.
+      parameters:
+        - name: n
+          in: query
+          required: true
+          description: Количество задач
+          schema:
+            type: integer
+            minimum: 1
+          example: 5
+        - name: method
+          in: query
+          description: Способ получения
+          schema:
+            type: string
+            enum: [sort, bst]
+            default: sort
+      responses:
+        "200":
+          description: Список наиболее приоритетных задач
+          headers:
+            X-Elapsed-Microseconds:
+              description: "**Предложено.** Время получения Top-N на сервере в микросекундах"
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/statistics:
+    get:
+      tags: [Statistics]
+      summary: Статистика выполнения задач
+      responses:
+        "200":
+          description: Статистика
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Statistics"
+              example:
+                total: 10
+                completed: 4
+                uncompleted: 6
+                priorityDistribution:
+                  "1": 2
+                  "2": 3
+                  "3": 2
+                  "4": 2
+                  "5": 1
+                overdueTasks: 2
+                completionPercentage: 40
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/import:
+    post:
+      tags: [Import]
+      summary: Импорт задач из CSV или JSON
+      description: |
+        Файл передаётся как `multipart/form-data` в поле `file`.
+
+        **Импорт атомарный:** если хотя бы одна задача не прошла проверку, не добавляется ни одной,
+        а ответ содержит причину и номер записи.
+
+        Старые CSV без столбца `tags` поддерживаются. Столбец `tags` — JSON-массив строк.
+
+        Если ID из файла совпадает с ID существующей задачи (в режиме `append`), возвращается
+        `409` и ничего не добавляется. Режим `replace` заменяет все задачи пользователя
+        содержимым файла.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          description: Формат файла
+          schema:
+            type: string
+            enum: [csv, json]
+        - name: mode
+          in: query
+          description: "**Предложено.** Режим импорта: добавить к существующим или заменить все"
+          schema:
+            type: string
+            enum: [append, replace]
+            default: append
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Файл CSV или JSON
+      responses:
+        "200":
+          description: Импорт выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+              example:
+                imported: 10
+        "400":
+          description: Ошибка формата или проверки данных. Ничего не добавлено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: "Ошибка в записи 3: Приоритет должен быть от 1 до 5."
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: ID из файла уже существует (режим `append`). Ничего не добавлено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: IMPORT_CONFLICT
+                  message: "Задача с ID 3 уже существует. Используйте режим replace или измените ID."
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /dependencies:
+    get:
+      tags: [Dependencies]
+      summary: Список зависимостей
+      description: "Каждая запись означает: задача `taskId` зависит от `dependsOn`, то есть сначала выполняется `dependsOn`."
+      responses:
+        "200":
+          description: Список зависимостей (может быть пустым)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Dependency"
+              example:
+                - taskId: 3
+                  dependsOn: 5
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      tags: [Dependencies]
+      summary: Добавление зависимости
+      description: |
+        Задача `taskId` зависит от `dependsOn`: сначала должна быть выполнена `dependsOn`, затем `taskId`.
+        Перед добавлением граф проверяется на циклы поиском в глубину (DFS).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Dependency"
+            example:
+              taskId: 3
+              dependsOn: 5
+      responses:
+        "201":
+          description: Зависимость добавлена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dependency"
+        "400":
+          description: Не указаны поля, либо задача зависит от самой себя
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Задача не может зависеть от самой себя.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Одной из задач не существует
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: NOT_FOUND
+                  message: Задача с ID 99 не найдена.
+        "409":
+          description: Зависимость создаёт цикл или уже существует
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                cycle:
+                  summary: Цикл
+                  value:
+                    error:
+                      code: DEPENDENCY_CYCLE
+                      message: Зависимость создаёт цикл.
+                exists:
+                  summary: Уже существует
+                  value:
+                    error:
+                      code: DEPENDENCY_EXISTS
+                      message: Такая зависимость уже существует.
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Dependencies]
+      summary: Удаление зависимости
+      parameters:
+        - name: taskId
+          in: query
+          required: true
+          description: Задача, которая зависит
+          schema:
+            type: integer
+            minimum: 1
+        - name: dependsOn
+          in: query
+          required: true
+          description: Задача, от которой зависят
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Зависимость удалена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+              example:
+                message: Зависимость удалена
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/recommendations:
+    get:
+      tags: [Dependencies]
+      summary: Рекомендованный порядок выполнения
+      description: |
+        Возвращает невыполненные задачи в порядке выполнения. Зависимая задача не стоит раньше своей
+        предпосылки. Из задач, доступных для выполнения, первой идёт задача с лучшим приоритетом
+        (1, затем 2 и т. д.), при равенстве — с меньшим ID.
+      responses:
+        "200":
+          description: Упорядоченный список невыполненных задач
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/order:
+    post:
+      tags: [Dependencies]
+      summary: "Предложено: порядок выполнения выбранных задач"
+      description: |
+        **Предложено.** Пользователь выбирает несколько задач (не более 5), сервер возвращает их в
+        рекомендованном порядке выполнения. Порядок берётся из общего рекомендованного порядка с
+        учётом всех зависимостей (в том числе через невыбранные задачи) и приоритетов. Выполненные
+        задачи в результат не включаются.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+            example:
+              ids: [3, 5, 9, 1, 7]
+      responses:
+        "200":
+          description: Выбранные задачи в порядке выполнения
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Сессия, выданная при входе (`POST /auth/login`). Браузер отправляет cookie автоматически.
+
+  parameters:
+    TaskId:
+      name: id
+      in: path
+      required: true
+      description: ID задачи
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    ValidationError:
+      description: Некорректные данные или параметры
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Приоритет должен быть от 1 до 5.
+    Unauthorized:
+      description: Нет входа в систему, сессия неизвестна или просрочена. Интерфейс перенаправляет на страницу входа
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Требуется вход в систему.
+    NotFound:
+      description: Ресурс не найден (или принадлежит другому пользователю)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: NOT_FOUND
+              message: Задача с ID 42 не найдена.
+    InternalError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Внутренняя ошибка сервера.
+
+  schemas:
+    Task:
+      type: object
+      required: [id, name, priority, status, deadline, tags]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          description: Уникальный идентификатор (выдаёт сервер)
+          example: 1
+        name:
+          type: string
+          minLength: 1
+          description: Название задачи (не пустое)
+          example: Прочитать книгу
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Приоритет, 1 — наивысший
+          example: 2
+        status:
+          type: boolean
+          description: "`true` — задача выполнена"
+          example: false
+        deadline:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Срок выполнения, существующая дата в формате YYYY-MM-DD
+          example: "2026-12-14"
+        tags:
+          type: array
+          description: |
+            Теги (категории библиотеки или свои). Не пустые, без повторов; «Книги» и «книги» считаются
+            одним тегом.
+          items:
+            type: string
+            minLength: 1
+          example: [Книги, Личное]
+
+    TaskInput:
+      type: object
+      required: [name, priority, deadline]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: Прочитать книгу
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 2
+        status:
+          type: boolean
+          default: false
+        deadline:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Срок выполнения обязателен
+          example: "2026-12-14"
+        tags:
+          type: array
+          default: []
+          items:
+            type: string
+            minLength: 1
+          example: [Книги, Личное]
+
+    Statistics:
+      type: object
+      required: [total, completed, uncompleted, priorityDistribution]
+      properties:
+        total:
+          type: integer
+          description: Всего задач
+        completed:
+          type: integer
+          description: Выполнено
+        uncompleted:
+          type: integer
+          description: Не выполнено
+        priorityDistribution:
+          type: object
+          description: Количество задач по приоритетам
+          required: ["1", "2", "3", "4", "5"]
+          properties:
+            "1":
+              type: integer
+            "2":
+              type: integer
+            "3":
+              type: integer
+            "4":
+              type: integer
+            "5":
+              type: integer
+        overdueTasks:
+          type: integer
+          description: "**Предложено.** Просроченные невыполненные задачи"
+        completionPercentage:
+          type: number
+          description: "**Предложено.** Доля выполненных задач, %"
+
+    Dependency:
+      type: object
+      required: [taskId, dependsOn]
+      properties:
+        taskId:
+          type: integer
+          minimum: 1
+          description: Задача, которая зависит
+        dependsOn:
+          type: integer
+          minimum: 1
+          description: Задача, которая должна быть выполнена раньше
+
+    OrderRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+
+    ImportResult:
+      type: object
+      required: [imported]
+      properties:
+        imported:
+          type: integer
+          description: Сколько задач добавлено
+
+    Credentials:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          type: string
+          minLength: 3
+          maxLength: 32
+          description: Латинские буквы, цифры и `_ . -`, начинается с буквы или цифры
+          example: anna
+        password:
+          type: string
+          minLength: 8
+          maxLength: 32
+          format: password
+          example: password1
+
+    UserInfo:
+      type: object
+      required: [id, login]
+      properties:
+        id:
+          type: integer
+          example: 1
+        login:
+          type: string
+          example: anna
+
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Машинно-читаемый код ошибки
+              enum:
+                - VALIDATION_ERROR
+                - UNAUTHORIZED
+                - INVALID_CREDENTIALS
+                - LOGIN_TAKEN
+                - NOT_FOUND
+                - HAS_DEPENDENCIES
+                - DEPENDENCY_CYCLE
+                - DEPENDENCY_EXISTS
+                - IMPORT_CONFLICT
+                - INTERNAL_ERROR
+            message:
+              type: string
+              description: Понятное пользователю сообщение

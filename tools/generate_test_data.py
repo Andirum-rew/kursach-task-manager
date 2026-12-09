@@ -85,10 +85,10 @@ DEPS_10_VALID = [
 ]
 DEPS_10_INVALID = [
     {"taskId": 9, "dependsOn": 3, "reason": "цикл: 9 -> 3 -> 5 -> 9", "expect": "409 Conflict"},
-    {"taskId": 4, "dependsOn": 4, "reason": "зависимость задачи от самой себя", "expect": "400 или 409"},
+    {"taskId": 4, "dependsOn": 4, "reason": "зависимость задачи от самой себя", "expect": "400 Bad Request"},
     {"taskId": 3, "dependsOn": 5, "reason": "такая зависимость уже существует", "expect": "409 Conflict"},
-    {"taskId": 99, "dependsOn": 1, "reason": "задачи 99 не существует", "expect": "400 или 404"},
-    {"taskId": 1, "dependsOn": 99, "reason": "задачи 99 не существует", "expect": "400 или 404"},
+    {"taskId": 99, "dependsOn": 1, "reason": "задачи 99 не существует", "expect": "404 Not Found"},
+    {"taskId": 1, "dependsOn": 99, "reason": "задачи 99 не существует", "expect": "404 Not Found"},
 ]
 
 LIBRARY = {
