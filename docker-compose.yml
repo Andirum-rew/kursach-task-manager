@@ -1,0 +1,23 @@
+# Запуск: docker compose up --build
+# Веб-интерфейс: http://localhost:8080
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: task-manager:latest
+    ports:
+      - "8080:8080"
+    command: ["serve"]
+
+  tests:
+    image: task-manager:latest
+    profiles: ["tools"]
+    command: ["tests"]
+
+  bench:
+    image: task-manager:latest
+    profiles: ["tools"]
+    command: ["bench"]
+    volumes:
+      - ./bench/results:/app/bench/results
