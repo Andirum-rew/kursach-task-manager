@@ -1108,6 +1108,34 @@ void testRoundTripTags() {
 // Главная функция
 // --------------------------------------------------
 
+
+static void testGenerateNextIdAndDates() {
+    std::vector<Task> tasks;
+    check(generateNextId(tasks) == 1, "generateNextId: empty list gives 1");
+
+    tasks.push_back(makeTask(5, "A", 1, false, "2026-12-01"));
+    tasks.push_back(makeTask(2, "B", 1, false, "2026-12-01"));
+    check(generateNextId(tasks) == 6, "generateNextId: max + 1");
+
+    std::string error;
+    Task t = makeTask(generateNextId(tasks), "C", 2, false, "2026-12-02");
+    check(addTask(tasks, t, error) && generateNextId(tasks) == 7,
+          "generateNextId: id is accepted by addTask");
+
+    tasks.push_back(makeTask(2147483647, "Max", 1, false, "2026-12-01"));
+    check(generateNextId(tasks) == 0, "generateNextId: INT_MAX gives 0 (no free id)");
+
+    check(isValidDate("2026-12-31"), "isValidDate: normal date");
+    check(isValidDate("2024-02-29"), "isValidDate: leap day 2024");
+    check(!isValidDate("2026-02-29"), "isValidDate: no leap day in 2026");
+    check(!isValidDate("1900-02-29"), "isValidDate: 1900 is not leap");
+    check(isValidDate("2000-02-29"), "isValidDate: 2000 is leap");
+    check(!isValidDate("2026-13-01"), "isValidDate: month 13");
+    check(!isValidDate("2026-04-31"), "isValidDate: April 31");
+    check(!isValidDate("2026-1-01"), "isValidDate: wrong format");
+    check(!isValidDate(""), "isValidDate: empty");
+}
+
 int main() {
     std::cout << "=== STORAGE EDGE CASE TESTS ===\n";
 
@@ -1123,6 +1151,7 @@ int main() {
     testCSVTags();
     testJSONTags();
     testRoundTripTags();
+    testGenerateNextIdAndDates();
 
     removeTestFiles();
 

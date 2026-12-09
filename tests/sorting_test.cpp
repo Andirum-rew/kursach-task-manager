@@ -139,6 +139,7 @@ static std::vector<Task> createRandomTasks(int n, unsigned seed) {
 }
 
 using SortFunction = void (*)(std::vector<Task>&, SortField);
+using SortFunctionOrdered = void (*)(std::vector<Task>&, SortField, SortOrder);
 
 static const SortField FIELDS[] = {
     SortField::ID, SortField::PRIORITY, SortField::DEADLINE, SortField::NAME
@@ -311,6 +312,68 @@ static void testTopN() {
     check(same, "Top-N: 50 of 1000 equals prefix of full sort");
 }
 
+
+// Сортировка по убыванию: порядок обратен возрастающему (включая тай-брейк по id).
+static void testDescending() {
+    struct Alg { const char* name; SortFunctionOrdered fn; };
+    const Alg algs[] = {{"Quick Sort", quickSort}, {"Insertion Sort", insertionSort},
+                        {"Merge Sort", mergeSort}};
+
+    for (SortField field : FIELDS) {
+        std::vector<Task> original = createRandomTasks(500, 31);
+
+        std::vector<Task> asc = original;
+        mergeSort(asc, field, SortOrder::ASC);
+        std::vector<Task> expected(asc.rbegin(), asc.rend());
+
+        for (const Alg& alg : algs) {
+            std::vector<Task> desc = original;
+            alg.fn(desc, field, SortOrder::DESC);
+            check(sameOrder(desc, expected) && samePermutation(original, desc),
+                  std::string(alg.name) + ": descending by " + fieldName(field));
+
+            std::vector<Task> ascAgain = original;
+            alg.fn(ascAgain, field, SortOrder::ASC);
+            check(sameOrder(ascAgain, asc),
+                  std::string(alg.name) + ": explicit ASC equals default by " + fieldName(field));
+        }
+    }
+
+    std::vector<Task> empty;
+    quickSort(empty, SortField::ID, SortOrder::DESC);
+    mergeSort(empty, SortField::ID, SortOrder::DESC);
+    insertionSort(empty, SortField::ID, SortOrder::DESC);
+    check(empty.empty(), "Descending: empty vector");
+
+    std::vector<Task> one = {makeTask(1, "A", 1, "2026-12-01")};
+    mergeSort(one, SortField::NAME, SortOrder::DESC);
+    check(one.size() == 1 && one[0].id == 1, "Descending: single element");
+}
+
+// Неудачные данные для быстрой сортировки: глубокая рекурсия не должна падать.
+static void testQuickSortWorstCases() {
+    const int n = 60000;
+    std::vector<Task> sortedData, reversedData, equalData;
+    for (int i = 1; i <= n; ++i) {
+        sortedData.push_back(makeTask(i, "T", 3, "2026-12-01"));
+        reversedData.push_back(makeTask(n - i + 1, "T", 3, "2026-12-01"));
+        equalData.push_back(makeTask(i, "T", 3, "2026-12-01"));
+    }
+
+    quickSort(sortedData, SortField::ID);
+    quickSort(reversedData, SortField::ID);
+    quickSort(equalData, SortField::PRIORITY);
+    check(isSorted(sortedData, SortField::ID), "Quick Sort: 60000 sorted elements");
+    check(isSorted(reversedData, SortField::ID), "Quick Sort: 60000 reversed elements");
+    check(isSorted(equalData, SortField::PRIORITY),
+          "Quick Sort: 60000 equal priorities (ordered by id)");
+
+    // Merge sort: стабильность не требуется, но результат должен быть упорядочен
+    std::vector<Task> big = createRandomTasks(20000, 5);
+    mergeSort(big, SortField::NAME);
+    check(isSorted(big, SortField::NAME), "Merge Sort: 20000 random by name (shared buffer)");
+}
+
 int main() {
     std::cout << "=== SORTING MODULE TEST ===\n\n";
 
@@ -335,6 +398,8 @@ int main() {
     }
 
     testAlgorithmsAgree();
+    testDescending();
+    testQuickSortWorstCases();
     testTopN();
 
     std::cout << "\nPassed: " << passed << '\n';
