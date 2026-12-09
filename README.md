@@ -420,7 +420,7 @@ id,name,priority,status,deadline,tags
 - [ ] DFS и обнаружение циклов
 - [ ] Рекомендованный порядок выполнения задач
 - [ ] Statistics
-- [ ] HTTP API
+- [x] HTTP API (сервер `task_server`, см. раздел «Запуск сервера»)
 - [ ] Полная интеграция Web UI с backend
 - [ ] Интеграционное тестирование
 - [ ] Анализ производительности алгоритмов
@@ -428,8 +428,27 @@ id,name,priority,status,deadline,tags
 - [ ] Объединение всех веток в main
 - [ ] Финальная документация и отчёт
 
+## 11a. Запуск сервера
+
+Сборка и запуск (Linux, macOS, Windows с CMake):
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target task_server
+./build/task_server --port 8080 --data data --web frontend --docs docs
+```
+
+Параметры: `--port` (8080), `--host` (0.0.0.0), `--data` (папка данных, `data`), `--web` (интерфейс, `frontend`), `--docs` (документация, `docs`).
+
+- API: `http://localhost:8080/api`; документация Swagger: `http://localhost:8080/docs/swagger.html`.
+- Сначала `POST /api/auth/register`, затем `POST /api/auth/login`: сервер выдаёт cookie `session` (HttpOnly, SameSite=Strict). Без неё все остальные маршруты отвечают `401`.
+- Данные каждого пользователя лежат отдельно: `<data>/users/<id>/tasks.json` и `dependencies.json`; пользователи в `<data>/users.json`.
+- Docker: `docker compose up --build` (интерфейс и API на порту 8080, данные в томе `task-data`); тесты: `docker compose run --rm tests`.
+
 ## 12. Лицензии и сторонние библиотеки
 
 Для работы с JSON используется библиотека nlohmann/json. Её исходный файл находится в `third_party/nlohmann/json.hpp`.
 
-Условия распространения сторонней библиотеки определяются её собственной лицензией.
+Для HTTP-сервера используется cpp-httplib (MIT), один заголовочный файл `third_party/httplib/httplib.h`.
+
+Условия распространения сторонних библиотек определяются их собственными лицензиями.

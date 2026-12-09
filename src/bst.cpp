@@ -16,11 +16,10 @@ TaskBST::Node* TaskBST::insertNode(Node* node, const Task& t, bool& inserted) {
 }
 
 bool TaskBST::insert(const Task& t) {
-    Task dummy;
-    if (find(t.id, dummy)) return false;      // ID должен быть уникален в любом режиме
+    if (index.count(t.id)) return false;      // ID уникален в любом режиме, проверка за O(1)
     bool ins = false;
     root = insertNode(root, t, ins);
-    if (ins) ++count;
+    if (ins) { ++count; index.emplace(t.id, t); }
     return ins;
 }
 
@@ -50,9 +49,9 @@ TaskBST::Node* TaskBST::findById(Node* node, int id) const {
 }
 
 bool TaskBST::find(int id, Task& result) const {
-    Node* n = findById(root, id);
-    if (!n) return false;
-    result = n->task;
+    auto it = index.find(id);                 // O(1) вместо обхода дерева
+    if (it == index.end()) return false;
+    result = it->second;
     return true;
 }
 
@@ -61,7 +60,7 @@ bool TaskBST::remove(int id) {
     if (!find(id, t)) return false;
     bool removed = false;
     root = removeNode(root, t, removed);
-    if (removed) --count;
+    if (removed) { --count; index.erase(id); }
     return removed;
 }
 
@@ -119,4 +118,4 @@ void TaskBST::clear(Node* node) {
     if (!node) return;
     clear(node->left); clear(node->right); delete node;
 }
-void TaskBST::clear() { clear(root); root = nullptr; count = 0; }
+void TaskBST::clear() { clear(root); root = nullptr; count = 0; index.clear(); }

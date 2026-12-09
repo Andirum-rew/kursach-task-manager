@@ -203,3 +203,21 @@ target_link_libraries(benchmark PRIVATE text_utils)
 target_include_directories(benchmark PRIVATE
     include
 )
+
+# ===== HTTP-сервер (Role B) =====
+# Запуск: task_server --port 8080 --data data --web frontend --docs docs
+add_executable(task_server
+    src/server.cpp
+    src/workspace.cpp
+    src/task.cpp
+    src/storage.cpp
+    src/filters.cpp
+    src/search.cpp
+    src/sorting.cpp
+)
+target_include_directories(task_server PRIVATE include third_party)
+target_link_libraries(task_server PRIVATE auth roleb_core text_utils Threads::Threads)
+if(WIN32)
+    target_link_libraries(task_server PRIVATE ws2_32)
+    target_compile_definitions(task_server PRIVATE _WIN32_WINNT=0x0A00)
+endif()

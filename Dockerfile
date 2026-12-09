@@ -20,28 +20,27 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
 RUN ctest --test-dir build --output-on-failure
 
 # ---------- Этап 2: запуск ----------
-FROM debian:bookworm-slim
-
-ENV DEBIAN_FRONTEND=noninteractive
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 \
-    && rm -rf /var/lib/apt/lists/*
+# Тот же базовый образ, что и при сборке: бинарники собраны с его версиями glibc и libstdc++.
+FROM ubuntu:24.04
 
 WORKDIR /app
 
-# Скомпилированные бинарники (тесты и бенчмарк)
+# Скомпилированные бинарники (сервер, тесты и бенчмарк)
 COPY --from=build /src/build /app/bin
 
 # Тестовые данные нужны data_files_test: путь к ним зашит на этапе сборки.
 COPY --from=build /src/tests/data /src/tests/data
 
-# Веб-интерфейс и документация
+# Веб-интерфейс и документация (Swagger: http://localhost:8080/docs/swagger.html)
 COPY frontend /app/web
 COPY docs /app/web/docs
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh
+
+# Пользователи и задачи хранятся здесь; том сохраняет данные между запусками.
+ENV DATA_DIR=/data
+VOLUME ["/data"]
 
 EXPOSE 8080
 
