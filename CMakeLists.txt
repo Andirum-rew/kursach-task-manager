@@ -186,3 +186,6 @@ add_executable(users_test
 )
 target_link_libraries(users_test PRIVATE auth)
 add_test(NAME users_test COMMAND users_test)
+
+# ===== Role B: BST, dependency graph, statistics =====
+include(roleb.cmake)
