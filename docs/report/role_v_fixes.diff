@@ -1,0 +1,123 @@
+diff --git a/.gitignore b/.gitignore
+index 6c1adbe..9bf9a32 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -433,4 +433,5 @@ build/
+ 
+ # Compiled executables
+ *.exe
+-data/
++# Только рабочая папка сервера в корне, не tests/data
++/data/
+diff --git a/src/server.cpp b/src/server.cpp
+index c81b72a..3cdbd84 100644
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -15,8 +15,10 @@
+ #include <httplib/httplib.h>
+ #include <nlohmann/json.hpp>
+ 
++#include <algorithm>
+ #include <atomic>
+ #include <chrono>
++#include <random>
+ #include <cstdlib>
+ #include <ctime>
+ #include <filesystem>
+@@ -626,8 +628,15 @@ private:
+         if (method == "sort") {
+             top = getTopNByPriority(ws.tasks, n);
+         } else {
++            // Дерево строится из перемешанной копии: порядок хранения задач
++            // совпадает с порядком добавления, и при поступлении уже
++            // отсортированных данных дерево выродилось бы в список.
++            std::vector<Task> shuffled = ws.tasks;
++            std::mt19937 rng(0x5EEDu);
++            std::shuffle(shuffled.begin(), shuffled.end(), rng);
++
+             TaskBST bst(TaskBST::KeyMode::ByPriority);
+-            bst.rebuild(ws.tasks);
++            bst.rebuild(shuffled);
+             top = bst.getTopNByPriority(n);
+         }
+         res.set_header("X-Elapsed-Microseconds", std::to_string(microsSince(start)));
+diff --git a/src/storage.cpp b/src/storage.cpp
+index 48eb70e..fc58f71 100644
+--- a/src/storage.cpp
++++ b/src/storage.cpp
+@@ -469,9 +469,9 @@ bool loadTasksFromCSV(const std::string& path,
+         task.deadline = trim(fields[4]);
+ 
+         // Читаем теги, если они присутствуют в CSV
+-        if (fields.size() == 6) {
++        if (fields.size() == 6 && !trim(fields[5]).empty()) {
+             try {
+-                json tagsData = json::parse(fields[5]);
++                json tagsData = json::parse(trim(fields[5]));
+ 
+                 if (!tagsData.is_array()) {
+                     error = "Поле tags должно содержать JSON-массив.";
+diff --git a/tests/storage_test.cpp b/tests/storage_test.cpp
+index e22f464..612a388 100644
+--- a/tests/storage_test.cpp
++++ b/tests/storage_test.cpp
+@@ -1,8 +1,9 @@
+ #include "storage.h"
+ 
++#include <filesystem>
+ #include <iostream>
+-#include <vector>
+ #include <string>
++#include <vector>
+ 
+ // Проверяет, совпадают ли теги двух задач
+ bool tagsEqual(const Task& first, const Task& second) {
+@@ -10,6 +11,12 @@ bool tagsEqual(const Task& first, const Task& second) {
+ }
+ 
+ int main() {
++    // Файлы пишем во временную папку, а не в текущую: иначе запуск теста
++    // из корня репозитория затирал бы одноимённые файлы проекта.
++    const std::filesystem::path tmpDir = std::filesystem::temp_directory_path();
++    const std::string csvPath = (tmpDir / "task_manager_storage_test.csv").string();
++    const std::string jsonPath = (tmpDir / "task_manager_storage_test.json").string();
++
+     std::vector<Task> tasks;
+     std::string error;
+ 
+@@ -124,7 +131,7 @@ int main() {
+     }
+ 
+     // 7. Проверяем сохранение в CSV
+-    if (saveTasksToCSV(tasks, "tasks_test.csv", error)) {
++    if (saveTasksToCSV(tasks, csvPath, error)) {
+         std::cout << "[OK] CSV saved\n";
+     }
+     else {
+@@ -135,7 +142,7 @@ int main() {
+     // 8. Проверяем загрузку из CSV
+     std::vector<Task> csvTasks;
+ 
+-    if (loadTasksFromCSV("tasks_test.csv", csvTasks, error)) {
++    if (loadTasksFromCSV(csvPath, csvTasks, error)) {
+         std::cout << "[OK] CSV loaded\n";
+     }
+     else {
+@@ -153,7 +160,7 @@ int main() {
+     std::cout << "[OK] CSV tags preserved\n";
+ 
+     // 9. Проверяем сохранение в JSON
+-    if (saveTasksToJSON(tasks, "tasks_test.json", error)) {
++    if (saveTasksToJSON(tasks, jsonPath, error)) {
+         std::cout << "[OK] JSON saved\n";
+     }
+     else {
+@@ -164,7 +171,7 @@ int main() {
+     // 10. Проверяем загрузку из JSON
+     std::vector<Task> jsonTasks;
+ 
+-    if (loadTasksFromJSON("tasks_test.json", jsonTasks, error)) {
++    if (loadTasksFromJSON(jsonPath, jsonTasks, error)) {
+         std::cout << "[OK] JSON loaded\n";
+     }
+     else {
