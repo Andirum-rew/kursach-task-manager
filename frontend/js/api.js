@@ -1,62 +1,90 @@
-'use strict';
-window.taskApi = (() => {
-  const base = TASK_CONFIG.apiBase.replace(/\/$/, '');
-  if (!base) return window.mockTaskApi;
-  async function request(path, method = 'GET', body) {
-    const options = { method, headers: { Accept: 'application/json' } };
-    if (body instanceof FormData) options.body = body;
-    else if (body !== undefined) {
-      options.headers['Content-Type'] = 'application/json';
-      options.body = JSON.stringify(body);
-    }
-    let response;
-    try { response = await fetch(`${base}/api${path}`, options); }
-    catch { throw new Error('Нет связи с сервером. Проверьте адрес и настройки CORS.'); }
-    const text = await response.text();
-    let data;
-    try { data = text ? JSON.parse(text) : null; }
-    catch { if (response.ok) throw new Error('Сервер вернул ответ не в формате JSON.'); }
-    if (!response.ok) {
-      throw Object.assign(new Error(data?.error?.message || `Сервер вернул ошибку HTTP ${response.status}.`), { code: data?.error?.code });
-    }
-    return data;
+// Все запросы к серверу. Остальные модули ходят в API только через этот файл.
+import { API_BASE } from './config.js';
+
+export class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
   }
-  async function array(path, key) {
-    const result = await request(path);
-    const rows = Array.isArray(result) ? result : result?.[key];
-    if (!Array.isArray(rows)) throw new Error('Сервер вернул данные неожиданного формата.');
-    if (Number.isFinite(result.elapsedMs)) rows.elapsedMs = result.elapsedMs;
-    return rows;
+}
+
+function queryString(query) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query || {})) {
+    if (value === undefined || value === null || value === '') continue;
+    if (Array.isArray(value)) value.forEach((v) => params.append(key, v)); // tags=Книги&tags=Учёба
+    else params.append(key, String(value));
   }
-  return {
-    async list({ priorityMin, priorityMax, tags = [], tagMatch, ...query } = {}) {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries(query)) {
-        if (value !== '' && value != null) params.set(key, value);
-      }
-      if (priorityMin && priorityMin === priorityMax) params.set('priority', priorityMin);
-      const rows = await array(`/tasks${params.size ? `?${params}` : ''}`, 'tasks');
-      const filtered = rows.filter(task =>
-        (!priorityMin || task.priority >= Number(priorityMin)) &&
-        (!priorityMax || task.priority <= Number(priorityMax)) &&
-        (!tags.length || tags[tagMatch === 'any' ? 'some' : 'every'](tag => (task.tags || []).includes(tag))));
-      filtered.elapsedMs = rows.elapsedMs;
-      return filtered;
-    },
-    create: task => request('/tasks', 'POST', task),
-    update: (id, task) => request(`/tasks/${encodeURIComponent(id)}`, 'PUT', task),
-    remove: id => request(`/tasks/${encodeURIComponent(id)}`, 'DELETE'),
-    complete: id => request(`/tasks/${encodeURIComponent(id)}/complete`, 'PATCH'),
-    statistics: () => request('/tasks/statistics'),
-    dependencies: () => array('/dependencies', 'dependencies'),
-    link: (taskId, dependsOn) => request('/dependencies', 'POST', { taskId, dependsOn }),
-    unlink: (taskId, dependsOn) => request(`/dependencies?${new URLSearchParams({ taskId, dependsOn })}`, 'DELETE'),
-    recommendations: () => array('/tasks/recommendations', 'tasks'),
-    top: (n, method) => array(`/tasks/top?${new URLSearchParams({ n, method })}`, 'tasks'),
-    importFile(file, format) {
-      const body = new FormData();
-      body.append('file', file);
-      return request(`/tasks/import?${new URLSearchParams({ format })}`, 'POST', body);
-    }
-  };
-})();
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
+
+// Возвращает { data, elapsed }, где elapsed — время работы алгоритма на сервере в микросекундах.
+async function request(method, path, { query, body, form, silent401 } = {}) {
+  const init = { method, credentials: 'same-origin', headers: {} };
+  if (form) {
+    init.body = form; // multipart: заголовок с границей браузер поставит сам
+  } else if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  } else if (method === 'PATCH' || method === 'POST' || method === 'PUT') {
+    // Пустое тело заставляет браузер отправить Content-Length, без него PATCH мог зависать.
+    init.headers['Content-Type'] = 'application/json';
+    init.body = '{}';
+  }
+
+  let res;
+  try {
+    res = await fetch(API_BASE + path + queryString(query), init);
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Нет связи с сервером. Проверьте, что он запущен.');
+  }
+
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch { data = null; }
+  }
+
+  if (!res.ok) {
+    const err = (data && data.error) || {};
+    if (res.status === 401 && !silent401) window.dispatchEvent(new CustomEvent('tm:unauthorized'));
+    throw new ApiError(res.status, err.code || 'ERROR', err.message || `Ошибка сервера (${res.status})`);
+  }
+
+  const header = res.headers.get('X-Elapsed-Microseconds');
+  return { data, elapsed: header === null ? NaN : Number(header) };
+}
+
+const json = async (promise) => (await promise).data;
+
+export const auth = {
+  me: () => json(request('GET', '/api/auth/me', { silent401: true })),
+  login: (login, password) => json(request('POST', '/api/auth/login', { body: { login, password }, silent401: true })),
+  register: (login, password) => json(request('POST', '/api/auth/register', { body: { login, password }, silent401: true })),
+  logout: () => request('POST', '/api/auth/logout', { silent401: true }),
+};
+
+export const tasks = {
+  list: (query) => request('GET', '/api/tasks', { query }),
+  create: (task) => json(request('POST', '/api/tasks', { body: task })),
+  update: (id, task) => json(request('PUT', `/api/tasks/${id}`, { body: task })),
+  remove: (id) => request('DELETE', `/api/tasks/${id}`),
+  complete: (id) => json(request('PATCH', `/api/tasks/${id}/complete`)),
+  top: (n, method) => request('GET', '/api/tasks/top', { query: { n, method } }),
+  statistics: () => json(request('GET', '/api/tasks/statistics')),
+  recommendations: () => json(request('GET', '/api/tasks/recommendations')),
+  order: (ids) => json(request('POST', '/api/tasks/order', { body: { ids } })),
+  importFile: (file, format, mode) => {
+    const form = new FormData();
+    form.append('file', file);
+    return json(request('POST', '/api/tasks/import', { query: { format, mode }, form }));
+  },
+};
+
+export const dependencies = {
+  list: () => json(request('GET', '/api/dependencies')),
+  add: (taskId, dependsOn) => json(request('POST', '/api/dependencies', { body: { taskId, dependsOn } })),
+  remove: (taskId, dependsOn) => request('DELETE', '/api/dependencies', { query: { taskId, dependsOn } }),
+};
