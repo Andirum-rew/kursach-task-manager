@@ -469,9 +469,10 @@ bool loadTasksFromCSV(const std::string& path,
         task.deadline = trim(fields[4]);
 
         // Читаем теги, если они присутствуют в CSV
-        if (fields.size() == 6) {
+        if (fields.size() == 6 && !trim(fields[5]).empty()) {
             try {
-                json tagsData = json::parse(fields[5]);
+                json tagsData = json::parse(trim(fields[5]));
+
 
                 if (!tagsData.is_array()) {
                     error = "Поле tags должно содержать JSON-массив.";
