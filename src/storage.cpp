@@ -154,7 +154,10 @@ bool readCSVRecord(
                 }
             }
             else {
-                // Внутри кавычек разрешены запятые и переносы строк
+                // Игнорируем '\r' перед '\n' для совместимости Windows (CRLF) и Linux (LF)
+                if (c == '\r' && input.peek() == '\n') {
+                    continue;
+                }
                 field += c;
             }
         }
