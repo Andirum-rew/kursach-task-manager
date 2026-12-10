@@ -433,3 +433,4 @@ build/
 
 # Compiled executables
 *.exe
+data/
