@@ -9,6 +9,8 @@ services:
     ports:
       - "8080:8080"
     command: ["serve"]
+    volumes:
+      - task-data:/data
 
   tests:
     image: task-manager:latest
@@ -21,3 +23,6 @@ services:
     command: ["bench"]
     volumes:
       - ./bench/results:/app/bench/results
+
+volumes:
+  task-data:

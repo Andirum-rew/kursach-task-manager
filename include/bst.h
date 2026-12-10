@@ -1,6 +1,7 @@
 #pragma once
 // Собственное бинарное дерево поиска для задач (Role B).
 #include "task.h"
+#include <unordered_map>
 #include <vector>
 
 class TaskBST {
@@ -20,6 +21,8 @@ private:
     Node* root = nullptr;
     KeyMode mode;
     int count = 0;
+    // Индекс id -> задача: проверка дубликата и поиск по id за O(1) в любом режиме.
+    std::unordered_map<int, Task> index;
 
     bool less(const Task& a, const Task& b) const;
     Node* insertNode(Node* node, const Task& task, bool& inserted);
