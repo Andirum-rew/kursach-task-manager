@@ -10,7 +10,7 @@ import { initDependencies, renderDeps } from './dependencies.js';
 import { initStats, renderStats } from './statistics.js';
 import { initImport } from './import.js';
 import { filterAdmins, renderAdmins, updateAdminAccess } from './admin.js';
-import { initSupport, renderSupport, watchSupport } from './support.js';
+import { initSupport, loadAudit, renderSupport, watchSupport } from './support.js';
 
 const themeToggle = $('theme-toggle');
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -64,6 +64,7 @@ function switchView(name) {
   if (name === 'stats') renderStats();
   if (name === 'admin') renderAdmins();
   if (name === 'support') renderSupport();
+  if (name === 'audit') loadAudit();
 }
 
 async function saveAccount(event) {
@@ -117,6 +118,7 @@ function enterApp(user) {
     initStats();
     initImport();
     initSupport();
+    audit-refresh.addEventListener('click', loadAudit);
     for (const button of document.querySelectorAll('.nav-item')) {
       button.addEventListener('click', () => switchView(button.dataset.view));
     }

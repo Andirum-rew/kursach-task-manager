@@ -32,8 +32,8 @@ export function watchSupport(user) {
   $('support-tag-filter').replaceChildren();
   $('support-filters').hidden = true;
   $('support-no-results').hidden = true;
-  $('support-audit').hidden = true;
-  $('support-audit').open = false;
+  $('audit-nav').hidden = user?.role !== 'owner';
+  $('audit-status').textContent = '';
   $('support-audit-list').replaceChildren();
   $('support-status').textContent = '';
   if (!['owner', 'admin'].includes(user?.role)) return;
@@ -69,16 +69,25 @@ function filterTickets() {
 }
 
 function renderAudit(audit) {
-  const visible = state.user?.role === 'owner' && Array.isArray(audit);
-  $('support-audit').hidden = !visible;
-  if (!visible) return;
-  $('support-audit-empty').hidden = audit.length > 0;
+  $('audit-status').textContent = audit.length ? '' : 'Действий пока нет.';
   $('support-audit-list').replaceChildren(...audit.map(({ actor, action, ticketId, at }) => {
     const date = new Date(at);
     const timestamp = Number.isNaN(date.getTime()) ? at : date.toLocaleString('ru-RU');
     const label = Object.hasOwn(auditLabels, action) ? auditLabels[action] : action;
     return element('li', `${timestamp} · ${actor} · ${label} · №${ticketId}`);
   }));
+}
+
+export async function loadAudit() {
+  const user = state.user;
+  if (user?.role !== 'owner') return;
+  $('audit-status').textContent = 'Загрузка…';
+  try {
+    const { audit } = await support.list();
+    if (state.user === user) renderAudit(audit ?? []);
+  } catch (error) {
+    if (state.user === user) $('audit-status').textContent = error.message;
+  }
 }
 
 function retagForm(ticket, tags) {
@@ -111,9 +120,9 @@ export async function renderSupport(message = '') {
   $('support-form').hidden = true;
   $('support-filters').hidden = true;
   $('support-no-results').hidden = true;
-  $('support-audit').hidden = true;
+
   try {
-    const { tickets, staff, pending, tags, audit, assignees } = await support.list();
+    const { tickets, staff, pending, tags, assignees } = await support.list();
     if (token !== version) return;
     badge(pending);
     const category = $('support-tag');
@@ -123,7 +132,7 @@ export async function renderSupport(message = '') {
     $('support-form').hidden = staff;
     $('support-login-filter').hidden = !staff;
     $('support-filters').hidden = !tickets.length;
-    renderAudit(audit);
+
     status.textContent = message || (tickets.length ? '' : 'Обращений пока нет.');
     for (const ticket of tickets) {
       const row = document.createElement('article');
