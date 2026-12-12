@@ -9,6 +9,26 @@ import { initTasks, loadVisible } from './tasks.js';
 import { initDependencies, renderDeps } from './dependencies.js';
 import { initStats, renderStats } from './statistics.js';
 import { initImport } from './import.js';
+import { filterAdmins, renderAdmins, updateAdminAccess } from './admin.js';
+import { initSupport, renderSupport, watchSupport } from './support.js';
+
+const themeToggle = $('theme-toggle');
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+let savedTheme;
+try { savedTheme = localStorage.getItem('velnora-theme'); } catch { /* хранилище недоступно */ }
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+}
+applyTheme(savedTheme || (systemTheme.matches ? 'dark' : 'light'));
+systemTheme.addEventListener('change', event => {
+  if (!savedTheme) applyTheme(event.matches ? 'dark' : 'light');
+});
+themeToggle.addEventListener('click', () => {
+  savedTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(savedTheme);
+  try { localStorage.setItem('velnora-theme', savedTheme); } catch { /* хранилище недоступно */ }
+});
 
 let started = false;
 let refreshToken = 0;
@@ -42,10 +62,49 @@ function switchView(name) {
   window.scrollTo({ top: 0 });
   if (name === 'deps') renderDeps();
   if (name === 'stats') renderStats();
+  if (name === 'admin') renderAdmins();
+  if (name === 'support') renderSupport();
+}
+
+async function saveAccount(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = $('account-status');
+  const save = $('account-save');
+  const login = $('account-login').value.trim();
+  const password = $('account-password').value;
+  if (password !== $('account-confirm').value) {
+    status.textContent = 'Новые пароли не совпадают.';
+    return;
+  }
+  if (!login && !password) {
+    status.textContent = 'Укажи новый логин или пароль.';
+    return;
+  }
+  save.disabled = true;
+  status.textContent = '';
+  try {
+    await api.auth.update({ currentPassword: $('account-current').value,
+      ...(login ? { login } : {}), ...(password ? { password } : {}) });
+    form.reset();
+    if (password) {
+      leaveApp('Пароль изменён. Войди снова.');
+    } else if (state.user) {
+      state.user.login = login;
+      $('user-login').textContent = login;
+      status.textContent = 'Логин изменён.';
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    save.disabled = false;
+  }
 }
 
 function enterApp(user) {
   state.user = user;
+  updateAdminAccess(user);
+  watchSupport(user);
   $('auth').hidden = true;
   $('app').hidden = false;
   $('user-login').textContent = user.login;
@@ -57,9 +116,14 @@ function enterApp(user) {
     initDependencies();
     initStats();
     initImport();
+    initSupport();
     for (const button of document.querySelectorAll('.nav-item')) {
       button.addEventListener('click', () => switchView(button.dataset.view));
     }
+    $('account-form').addEventListener('submit', saveAccount);
+    $('admin-refresh').addEventListener('click', () => renderAdmins());
+    $('admin-search').addEventListener('input', filterAdmins);
+    $('admin-role').addEventListener('change', filterAdmins);
     $('logout').addEventListener('click', async () => {
       try { await api.auth.logout(); } catch { /* сессия и так закончилась */ }
       leaveApp();
@@ -71,6 +135,10 @@ function enterApp(user) {
 
 function leaveApp(message = '') {
   state.user = null;
+  updateAdminAccess(null);
+  watchSupport(null);
+  $('account-form').reset();
+  $('account-status').textContent = '';
   state.all = [];
   const dlg = $('task-dialog');
   if (dlg.open) dlg.close();

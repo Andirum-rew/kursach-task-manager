@@ -9,7 +9,6 @@ function setMode(next) {
   const register = mode === 'register';
   $('tab-login').setAttribute('aria-selected', String(!register));
   $('tab-register').setAttribute('aria-selected', String(register));
-  $('auth-title').textContent = register ? 'Новый аккаунт' : 'Вход';
   $('auth-submit').textContent = register ? 'Создать аккаунт' : 'Войти';
   $('auth-password2-row').hidden = !register;
   $('auth-password').autocomplete = register ? 'new-password' : 'current-password';

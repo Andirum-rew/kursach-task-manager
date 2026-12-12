@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Task Manager</title>
+<title>Velnora</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='8' fill='%236a3dd1'/%3E%3Cpath d='M9 16.5l5 5 9-11' fill='none' stroke='%23ffe27a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,6 +12,10 @@
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
+<button type="button" class="btn theme-toggle" id="theme-toggle" aria-label="Тёмная тема" title="Переключить тему" aria-pressed="false">
+  <svg class="theme-moon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.8 15.3A9 9 0 0 1 8.7 3.2 9 9 0 1 0 20.8 15.3Z"/></svg>
+  <svg class="theme-sun" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+</button>
 
 <!-- ===== Вход и регистрация ===== -->
 <main class="auth" id="auth" hidden>
@@ -40,11 +44,11 @@
   </div>
 
   <section class="auth-panel" aria-labelledby="auth-title">
-    <p class="brand brand--big">Task Manager</p>
-    <h1 id="auth-title" class="auth-title">Вход</h1>
+    <p class="brand brand--big">Velnora</p>
+    <h1 id="auth-title" class="auth-title">Личный<br>планировщик</h1>
     <div class="seg" role="tablist" aria-label="Вход или регистрация">
-      <button type="button" role="tab" id="tab-login" aria-selected="true">Войти</button>
-      <button type="button" role="tab" id="tab-register" aria-selected="false">Создать аккаунт</button>
+      <button type="button" role="tab" id="tab-login" aria-selected="true">Вход</button>
+      <button type="button" role="tab" id="tab-register" aria-selected="false">Регистрация</button>
     </div>
     <form id="auth-form" class="form" novalidate>
       <label class="field">
@@ -69,12 +73,15 @@
 <!-- ===== Само приложение ===== -->
 <div class="app" id="app" hidden>
   <aside class="rail">
-    <p class="brand">Task Manager</p>
+    <p class="brand">Velnora</p>
     <nav class="nav" aria-label="Разделы">
       <button type="button" class="nav-item" data-view="tasks" aria-current="page">Задачи</button>
       <button type="button" class="nav-item" data-view="deps">Порядок</button>
       <button type="button" class="nav-item" data-view="stats">Статистика</button>
       <button type="button" class="nav-item" data-view="import">Импорт</button>
+      <button type="button" class="nav-item" data-view="support">Поддержка <span id="support-badge" class="support-badge" hidden></span></button>
+      <button type="button" class="nav-item" data-view="account">Аккаунт</button>
+      <button type="button" class="nav-item" data-view="admin" id="admin-nav" hidden>Админ-панель</button>
     </nav>
     <div class="rail-user">
       <span class="rail-login" id="user-login"></span>
@@ -254,6 +261,54 @@
       <p class="side-note">Если в файле хотя бы одна задача записана неверно, не добавится ни одна. Примеры:
         <a href="examples/tasks.csv" download>tasks.csv</a>, <a href="examples/tasks.json" download>tasks.json</a>.
         В CSV теги пишутся в последнем столбце как список в кавычках, например <code>"[""Книги"",""Фильмы""]"</code>. У каждой задачи в файле должен быть свой <code>id</code>.</p>
+    </section>
+    <section class="view" id="view-support" aria-labelledby="title-support" hidden>
+      <header class="view-head"><h1 id="title-support" class="view-title" tabindex="-1">Поддержка</h1><button type="button" class="btn" id="support-refresh">Обновить</button></header>
+      <form class="form" id="support-form" hidden>
+        <label class="field">Категория обращения <select id="support-tag" required></select></label>
+        <label class="field">Написать в поддержку <textarea id="support-text" required maxlength="2000" rows="4"></textarea></label>
+        <button class="btn btn-primary">Отправить</button>
+      </form>
+      <div class="form" id="support-filters" hidden>
+        <label class="field" id="support-login-filter">Поиск по логину <input id="support-search" type="search"></label>
+        <label class="field">Фильтр по категории <select id="support-tag-filter"></select></label>
+      </div>
+      <p id="support-status" role="status"></p>
+      <p id="support-no-results" role="status" hidden>Обращения не найдены.</p>
+      <div id="support-tickets" class="support-tickets"></div>
+      <details id="support-audit" hidden>
+        <summary>Журнал действий поддержки</summary>
+        <p id="support-audit-empty" hidden>Действий пока нет.</p>
+        <ul id="support-audit-list"></ul>
+      </details>
+    </section>
+
+    <section class="view" id="view-account" aria-labelledby="title-account" hidden>
+      <header class="view-head"><h1 id="title-account" class="view-title" tabindex="-1">Аккаунт</h1></header>
+      <form class="form" id="account-form">
+        <p>Оставь поле нового логина или пароля пустым, если не хочешь его менять.</p>
+        <label class="field">Текущий пароль <input id="account-current" type="password" autocomplete="current-password" required maxlength="32"></label>
+        <label class="field">Новый логин <input id="account-login" autocomplete="username" minlength="3" maxlength="32"></label>
+        <label class="field">Новый пароль <input id="account-password" type="password" autocomplete="new-password" minlength="8" maxlength="32"></label>
+        <label class="field">Повтори новый пароль <input id="account-confirm" type="password" autocomplete="new-password" maxlength="32"></label>
+        <p id="account-status" role="status"></p>
+        <button class="btn btn-primary" id="account-save">Сохранить</button>
+      </form>
+    </section>
+
+    <section class="view" id="view-admin" aria-labelledby="title-admin" hidden>
+      <header class="view-head">
+        <h1 id="title-admin" class="view-title" tabindex="-1">Админ-панель</h1>
+        <button type="button" class="btn" id="admin-refresh">Обновить</button>
+      </header>
+      <p>Владелец назначает и снимает администраторов. Администраторы просматривают список аккаунтов и назначают других администраторов. Личные задачи здесь недоступны.</p>
+      <p id="admin-summary"></p>
+      <div class="toolbar">
+        <label class="field field--grow">Поиск по нику <input id="admin-search" type="search" placeholder="Введи ник или его часть"></label>
+        <label class="field">Роль <select id="admin-role"><option value="">Все</option><option value="owner">Владелец</option><option value="admin">Администратор</option><option value="user">Пользователь</option></select></label>
+      </div>
+      <p id="admin-status" role="status"></p>
+      <ul id="admin-users" class="admin-users" aria-label="Пользователи"></ul>
     </section>
   </main>
 </div>

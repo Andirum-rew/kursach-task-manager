@@ -252,4 +252,3 @@ export function initTasks() {
   // Клик по затемнению закрывает окно.
   dialog().addEventListener('mousedown', (event) => { if (event.target === dialog()) dialog().close(); });
 }
-
