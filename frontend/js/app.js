@@ -3,7 +3,7 @@ import * as api from './api.js';
 import { state, setRefresh, setSwitchView } from './state.js';
 import { $, toast } from './utils.js';
 import { initAuth, showAuth } from './auth.js';
-import { initFilters } from './filters.js';
+import { initFilters, updateSortAccess } from './filters.js';
 import { initTags, renderTags } from './tags.js';
 import { initTasks, loadVisible } from './tasks.js';
 import { initDependencies, renderDeps } from './dependencies.js';
@@ -104,6 +104,7 @@ async function saveAccount(event) {
 
 function enterApp(user) {
   state.user = user;
+  updateSortAccess(user);
   updateAdminAccess(user);
   watchSupport(user);
   $('auth').hidden = true;
@@ -118,7 +119,7 @@ function enterApp(user) {
     initStats();
     initImport();
     initSupport();
-    audit-refresh.addEventListener('click', loadAudit);
+    $('audit-refresh').addEventListener('click', loadAudit);
     for (const button of document.querySelectorAll('.nav-item')) {
       button.addEventListener('click', () => switchView(button.dataset.view));
     }
