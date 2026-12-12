@@ -7,8 +7,7 @@ let mode = 'login';
 function setMode(next) {
   mode = next;
   const register = mode === 'register';
-  $('tab-login').setAttribute('aria-selected', String(!register));
-  $('tab-register').setAttribute('aria-selected', String(register));
+  $('auth-toggle').textContent = register ? 'Уже есть аккаунт? К форме входа' : 'Зарегистрироваться';
   $('auth-submit').textContent = register ? 'Создать аккаунт' : 'Войти';
   $('auth-password2-row').hidden = !register;
   $('auth-password').autocomplete = register ? 'new-password' : 'current-password';
@@ -35,8 +34,10 @@ export function showAuth(message = '') {
 }
 
 export function initAuth(onSuccess) {
-  $('tab-login').addEventListener('click', () => setMode('login'));
-  $('tab-register').addEventListener('click', () => setMode('register'));
+  $('auth-toggle').addEventListener('click', () => {
+    setMode(mode === 'login' ? 'register' : 'login');
+    $('auth-login').focus();
+  });
 
   $('auth-form').addEventListener('submit', async (event) => {
     event.preventDefault();

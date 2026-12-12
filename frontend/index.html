@@ -42,10 +42,6 @@
   <section class="auth-panel" aria-labelledby="auth-title">
     <p class="brand brand--big">Velnora</p>
     <h1 id="auth-title" class="auth-title">Личный планировщик</h1>
-    <div class="seg" role="tablist" aria-label="Вход или регистрация">
-      <button type="button" role="tab" id="tab-login" aria-selected="true">Вход</button>
-      <button type="button" role="tab" id="tab-register" aria-selected="false">Регистрация</button>
-    </div>
     <form id="auth-form" class="form" novalidate>
       <label class="field">
         <span>Логин</span>
@@ -62,6 +58,7 @@
       <p class="form-error" id="auth-error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary" id="auth-submit">Войти</button>
     </form>
+    <p class="hint"><button type="button" class="link-btn" id="auth-toggle" aria-controls="auth-form">Зарегистрироваться</button></p>
     <p class="hint" id="auth-hint">Задачи у каждого пользователя свои: другие их не увидят.</p>
   </section>
 </main>
