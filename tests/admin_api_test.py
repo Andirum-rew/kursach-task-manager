@@ -86,6 +86,49 @@ class AdminApiTest(unittest.TestCase):
         user = self.call('POST', '/auth/login', 200, body={'login': 'Renamed', 'password': 'new-password'})[0]
         self.assertEqual(user, {'id': owner_id, 'login': 'Renamed', 'role': 'owner'})
 
+    def test_support_visibility_notifications_and_reply(self):
+        self.start()
+        self.register('Owner')
+        admin_id = self.register('Helper')
+        self.register('Customer')
+        self.register('Other')
+        self.start('Owner')
+        owner = self.login('Owner', 'owner')
+        customer = self.login('Customer', 'user')
+        other = self.login('Other', 'user')
+        self.call('PUT', f'/admin/users/{admin_id}/admin', 204, owner)
+        helper = self.login('Helper', 'admin')
+        settings = f'/admin/users/{admin_id}/support'
+        self.call('PUT', settings, 403, helper, {'enabled': True})
+        self.call('POST', '/support', 400, customer, {'text': 'Please help', 'tag': 'unknown'})
+        text = 'Text only: <b>Velnora</b> & "quotes"; apostrophe: \'\nsecond line'
+        self.call('POST', '/support', 400, customer, {'text': 'x' * 8001, 'tag': 'account'})
+        self.call('POST', '/support', 400, customer, {'text': '\x00', 'tag': 'account'})
+        self.call('POST', '/support', 201, customer, {'text': text, 'tag': 'account'})
+        self.assertEqual(self.call('GET', '/support', 200, customer)[0]['tickets'][0]['text'], text)
+        access = f'/admin/users/{admin_id}/support-tags'
+        self.call('PUT', access, 403, helper, {'tags': ['account']})
+        self.assertEqual(self.call('GET', '/support', 200, helper)[0]['tickets'], [])
+        ticket_id = self.call('GET', '/support', 200, customer)[0]['tickets'][0]['id']
+        self.call('PUT', f'/support/{ticket_id}/reply', 404, helper, {'text': 'Out of scope'})
+        self.call('PUT', access, 204, owner, {'tags': ['account']})
+        self.call('PUT', f'/support/{ticket_id}/tag', 404, helper, {'tag': 'bug'})
+        self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 0)
+        self.call('PUT', settings, 204, owner, {'enabled': True})
+        self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 1)
+        self.assertEqual(self.call('GET', '/support', 200, other)[0]['tickets'], [])
+        ticket = self.call('GET', '/support', 200, helper)[0]['tickets'][0]
+        reply = f'/support/{ticket["id"]}/reply'
+        self.call('PUT', reply, 403, other, {'text': 'Not allowed'})
+        self.call('PUT', reply, 204, helper, {'text': 'Solved'})
+        self.assertEqual(self.call('GET', '/support', 200, customer)[0]['tickets'][0]['reply'], 'Solved')
+        self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 0)
+        self.assertNotIn('audit', self.call('GET', '/support', 200, helper)[0])
+        audit = self.call('GET', '/support', 200, owner)[0]['audit']
+        self.assertEqual((audit[0]['actor'], audit[0]['ticketId']), ('Helper', ticket_id))
+        self.call('PUT', f'/support/{ticket_id}/tag', 204, owner, {'tag': 'bug'})
+        self.assertEqual(self.call('GET', '/support', 200, helper)[0]['tickets'], [])
+
     def test_owner_and_admin_can_delegate(self):
         self.start()
         owner_id = self.register('Owner')
@@ -122,7 +165,17 @@ class AdminApiTest(unittest.TestCase):
         self.start('Owner')
         self.login('First', 'admin')
         self.login('Second', 'admin')
-        self.login('Third', 'admin')
+        third = self.login('Third', 'admin')
+        owner = self.login('Owner', 'owner')
+        third_path = f'/admin/users/{third_id}/admin'
+        self.call('DELETE', third_path, 403, third)
+        self.call('DELETE', f'/admin/users/{owner_id}/admin', 409, owner)
+        self.call('DELETE', third_path, 204, owner)
+        self.call('GET', '/admin/users', 403, third)
+        self.call('PUT', first_path, 403, third)
+        self.assertEqual(self.call('GET', '/auth/me', 200, third)[0]['role'], 'user')
+        self.start('Owner')
+        self.login('Third', 'user')
 
 
 if __name__ == '__main__':

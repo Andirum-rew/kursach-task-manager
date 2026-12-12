@@ -23,6 +23,44 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171221;
+  --paper-deep: #241b34;
+  --sheet: #20182d;
+  --ink: #f2eafa;
+  --ink-soft: #cbbddb;
+  --line: #493a60;
+  --line-strong: #796697;
+  --violet: #bc9bff;
+  --violet-deep: #6740a7;
+  --lilac: #bea3f9;
+  --mark: #635019;
+  --danger: #ff93a7;
+  --ok: #8de3b5;
+}
+[data-theme="dark"] .btn:not(.btn-primary) { color: var(--ink); background: var(--sheet); }
+[data-theme="dark"] .btn:not(.btn-primary):hover:not(:disabled) { background: var(--paper-deep); }
+[data-theme="dark"] .btn-primary { background: #7546c7; border-color: #7546c7; }
+[data-theme="dark"] .btn-primary:hover:not(:disabled) { background: var(--violet-deep); }
+[data-theme="dark"] .form-error { background: #462332; }
+[data-theme="dark"] .form-ok { background: #19382f; color: var(--ok); }
+[data-theme="dark"] .more-grid, [data-theme="dark"] .drop { background: var(--paper-deep); }
+[data-theme="dark"] .rail :focus-visible { outline-color: var(--lilac); }
+.btn.theme-toggle { position: fixed; z-index: 2; bottom: .75rem; right: .75rem; display: grid; place-items: center; padding: 0; width: 44px; height: 44px; border-radius: 50%; }
+.theme-sun, [data-theme="dark"] .theme-moon { display: none; }
+[data-theme="dark"] .theme-sun { display: block; }
+.support-badge { display: inline-block; margin-inline-start: .35rem; background: var(--lilac); color: var(--violet-ink); border-radius: 99px; padding: 0 .45em; }
+.support-setting { display: flex; align-items: center; gap: .4rem; }
+.admin-support-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#support-audit { margin-block-start: 1rem; }
+.support-tickets { display: grid; gap: .8rem; margin-top: 1rem; }
+.support-ticket { background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; display: grid; gap: .6rem; }
+.support-ticket h2 { font-size: 1rem; }
+.support-ticket p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.field textarea { width: 100%; padding: .65rem; font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--line-strong); border-radius: 8px; resize: vertical; }
+body { padding-bottom: 3.5rem; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {

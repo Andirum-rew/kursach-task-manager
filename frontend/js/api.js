@@ -70,6 +70,17 @@ export const auth = {
 export const admin = {
   users: () => json(request('GET', '/api/admin/users')),
   grant: (id) => request('PUT', `/api/admin/users/${id}/admin`),
+  revoke: (id) => request('DELETE', `/api/admin/users/${id}/admin`),
+  supportTags: (id, tags) => request('PUT', `/api/admin/users/${id}/support-tags`, { body: { tags } }),
+  supportNotifications: (id, enabled) => request('PUT', `/api/admin/users/${id}/support`, { body: { enabled } }),
+};
+
+export const support = {
+  list: () => json(request('GET', '/api/support')),
+  count: () => json(request('GET', '/api/support', { query: { count: 1 }, silent401: true })),
+  send: (text, tag) => request('POST', '/api/support', { body: { text, tag } }),
+  retag: (id, tag) => request('PUT', `/api/support/${id}/tag`, { body: { tag } }),
+  reply: (id, text) => request('PUT', `/api/support/${id}/reply`, { body: { text } }),
 };
 
 export const tasks = {

@@ -200,6 +200,26 @@ public:
 
     void registerRoutes(httplib::Server& svr) {
         svr.set_payload_max_length(8 * 1024 * 1024);
+        svr.set_pre_routing_handler([](const httplib::Request& req, httplib::Response& res) {
+            if (req.path.rfind("/api/", 0) != 0) return httplib::Server::HandlerResponse::Unhandled;
+            res.set_header("Cache-Control", "no-store");
+            const bool protectedWrite = req.method != "GET" && req.method != "HEAD" &&
+                (req.path.rfind("/api/auth/", 0) == 0 || req.path.rfind("/api/admin/", 0) == 0 ||
+                 req.path.rfind("/api/support", 0) == 0);
+            if (protectedWrite && (req.get_header_value("Sec-Fetch-Site") == "cross-site" ||
+                                   req.get_header_value("Sec-Fetch-Site") == "same-site")) {
+                sendError(res, 403, "FORBIDDEN", "Запрос с другого сайта запрещён.");
+                return httplib::Server::HandlerResponse::Handled;
+            }
+            if (protectedWrite && !req.body.empty()) {
+                const auto contentType = req.get_header_value("Content-Type");
+                if (contentType.substr(0, contentType.find(';')) != "application/json") {
+                    sendError(res, 415, "UNSUPPORTED_MEDIA_TYPE", "Ожидается application/json.");
+                    return httplib::Server::HandlerResponse::Handled;
+                }
+            }
+            return httplib::Server::HandlerResponse::Unhandled;
+        });
 
         svr.set_exception_handler([](const httplib::Request&, httplib::Response& res, std::exception_ptr) {
             sendInternal(res);
@@ -221,6 +241,14 @@ public:
         svr.Patch("/api/auth/me", [this](const httplib::Request& r, httplib::Response& s) { handleUpdateAccount(r, s); });
         svr.Get("/api/admin/users", [this](const httplib::Request& r, httplib::Response& s) { handleAdminList(r, s); });
         svr.Put(R"(/api/admin/users/(\d+)/admin)", [this](const httplib::Request& r, httplib::Response& s) { handleGrantAdmin(r, s); });
+        svr.Delete(R"(/api/admin/users/(\d+)/admin)", [this](const httplib::Request& r, httplib::Response& s) { handleRevokeAdmin(r, s); });
+
+        svr.Get("/api/support", [this](const httplib::Request& r, httplib::Response& s) { handleSupportList(r, s); });
+        svr.Post("/api/support", [this](const httplib::Request& r, httplib::Response& s) { handleSupportMessage(r, s, false); });
+        svr.Put(R"(/api/support/(\d+)/reply)", [this](const httplib::Request& r, httplib::Response& s) { handleSupportMessage(r, s, true); });
+        svr.Put(R"(/api/support/(\d+)/tag)", [this](const httplib::Request& r, httplib::Response& s) { handleTicketTag(r, s); });
+        svr.Put(R"(/api/admin/users/(\d+)/support-tags)", [this](const httplib::Request& r, httplib::Response& s) { handleSupportTags(r, s); });
+        svr.Put(R"(/api/admin/users/(\d+)/support)", [this](const httplib::Request& r, httplib::Response& s) { handleSupportSettings(r, s); });
 
         // --- задачи (специальные маршруты раньше маршрутов с id; id принимает только цифры)
         svr.Get("/api/tasks/top", guarded(&App::handleTop));
@@ -249,6 +277,7 @@ private:
     Config cfg_;
     UserStore users_;
     int ownerId_ = 0;
+    std::mutex adminRolesMutex_;
     std::mutex registrationMutex_;
     std::mutex workspacesMutex_;
     std::map<int, std::shared_ptr<UserWorkspace>> workspaces_;
@@ -444,17 +473,172 @@ private:
         return false;
     }
 
+    static const std::vector<std::string>& ticketTags() {
+        static const std::vector<std::string> tags{"account", "tasks", "bug", "other"};
+        return tags;
+    }
+
+    static bool validTag(const json& tag) {
+        if (!tag.is_string()) return false;
+        for (const auto& allowed : ticketTags()) if (tag == allowed) return true;
+        return false;
+    }
+
+    bool ticketStaff(const httplib::Request& req, httplib::Response& res, int& actor) {
+        if (!authenticate(req, res, actor)) return false;
+        if (actor == ownerId_ || users_.isAdmin(usersFile(), actor)) return true;
+        sendError(res, 403, "FORBIDDEN", "Требуются права администратора.");
+        return false;
+    }
+
+    void handleSupportTags(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int actor = 0;
+        if (!authenticate(req, res, actor)) return;
+        if (actor != ownerId_) { sendError(res, 403, "FORBIDDEN", "Доступ к тегам назначает владелец."); return; }
+        const auto data = json::parse(req.body, nullptr, false);
+        if (!data.is_object() || !data.contains("tags") || !data["tags"].is_array() || data["tags"].size() > ticketTags().size()) {
+            sendValidation(res, "Укажите список тегов."); return;
+        }
+        for (const auto& tag : data["tags"]) if (!validTag(tag)) { sendValidation(res, "Неизвестный тег."); return; }
+        if (pathId(req) == ownerId_ || !users_.setSupportTags(usersFile(), actor, pathId(req), data["tags"].get<std::vector<std::string>>())) {
+            sendNotFound(res, "Администратор не найден."); return;
+        }
+        res.status = 204;
+    }
+
+    void handleTicketTag(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int actor = 0;
+        if (!ticketStaff(req, res, actor)) return;
+        const auto data = json::parse(req.body, nullptr, false);
+        if (!data.is_object() || !data.contains("tag") || !validTag(data["tag"])) {
+            sendValidation(res, "Выберите категорию обращения."); return;
+        }
+        if (!users_.changeTicket(usersFile(), pathId(req), actor, actor == ownerId_, true, data["tag"].get<std::string>())) {
+            sendNotFound(res, "Обращение или папка недоступны."); return;
+        }
+        res.status = 204;
+    }
+
+    void handleSupportList(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int id = 0;
+        if (!authenticate(req, res, id)) return;
+        const bool staff = id == ownerId_ || users_.isAdmin(usersFile(), id);
+        const bool notify = id == ownerId_ || (staff && users_.supportNotifications(usersFile(), id));
+        const int scopedAdmin = staff && id != ownerId_ ? id : 0;
+        const int pending = notify ? users_.pendingTickets(usersFile(), scopedAdmin) : 0;
+        if (req.has_param("count")) {
+            sendJson(res, 200, {{"pending", pending}});
+            return;
+        }
+        auto tickets = json::array();
+        for (const auto& ticket : users_.listTickets(usersFile(), staff ? 0 : id, scopedAdmin)) {
+            tickets.push_back({{"id", ticket.id}, {"login", ticket.login}, {"text", ticket.text}, {"reply", ticket.reply}, {"tag", ticket.tag}});
+        }
+        json body = {{"tickets", tickets}, {"staff", staff}, {"pending", pending},
+                     {"tags", scopedAdmin ? users_.supportTags(usersFile(), scopedAdmin) : ticketTags()}};
+        if (id == ownerId_) {
+            body["audit"] = json::array();
+            for (const auto& entry : users_.supportAudit(usersFile())) {
+                body["audit"].push_back({{"actor", entry.actor}, {"action", entry.action}, {"ticketId", entry.ticketId}, {"at", entry.at}});
+            }
+        }
+        sendJson(res, 200, body);
+    }
+
+    void handleSupportMessage(const httplib::Request& req, httplib::Response& res, bool reply) {
+        int id = 0;
+        if (reply ? !authorizeAdmin(req, res) : !authenticate(req, res, id)) return;
+        const auto data = json::parse(req.body, nullptr, false);
+        if (!data.is_object() || !data.contains("text") || !data["text"].is_string()) {
+            sendValidation(res, "Введите текст сообщения.");
+            return;
+        }
+        const auto text = data["text"].get<std::string>();
+        if (text.size() > 8000 || text.find('\0') != std::string::npos || text.find_first_not_of(" \t\r\n") == std::string::npos) {
+            sendValidation(res, "Сообщение пустое или слишком длинное.");
+            return;
+        }
+        if (!reply) {
+            if (!data.contains("tag") || !validTag(data["tag"])) {
+                sendValidation(res, "Выберите категорию обращения."); return;
+            }
+            users_.createTicket(usersFile(), id, text, data["tag"].get<std::string>());
+            res.status = 201;
+        } else {
+            std::lock_guard<std::mutex> lock(adminRolesMutex_);
+            int actor = 0;
+            if (!ticketStaff(req, res, actor)) return;
+            if (users_.changeTicket(usersFile(), pathId(req), actor, actor == ownerId_, false, text)) res.status = 204;
+            else sendNotFound(res, "Обращение недоступно или на него уже ответили.");
+        }
+    }
+
+    void handleSupportSettings(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int actor = 0;
+        if (!authenticate(req, res, actor)) return;
+        if (actor != ownerId_) {
+            sendError(res, 403, "FORBIDDEN", "Получателей уведомлений выбирает владелец.");
+            return;
+        }
+        const auto data = json::parse(req.body, nullptr, false);
+        if (!data.is_object() || !data.contains("enabled") || !data["enabled"].is_boolean()) {
+            sendValidation(res, "Укажите enabled (true или false).");
+            return;
+        }
+        if (!users_.setSupportNotifications(usersFile(), pathId(req), data["enabled"].get<bool>())) {
+            sendNotFound(res, "Администратор не найден.");
+            return;
+        }
+        res.status = 204;
+    }
+
     void handleAdminList(const httplib::Request& req, httplib::Response& res) {
-        if (!authorizeAdmin(req, res)) return;
+        int actor = 0;
+        if (!authenticate(req, res, actor)) return;
+        const bool sessionIsOwner = actor == ownerId_;
+        if (!sessionIsOwner && !users_.isAdmin(usersFile(), actor)) {
+            sendError(res, 403, "FORBIDDEN", "Требуются права администратора.");
+            return;
+        }
         auto accounts = json::array();
         for (const auto& account : users_.listAccounts(usersFile())) {
             accounts.push_back({{"id", account.id}, {"login", account.login},
                                 {"role", account.id == ownerId_ ? "owner" : account.admin ? "admin" : "user"}});
+            if (sessionIsOwner) {
+                accounts.back()["supportNotifications"] = account.supportNotifications;
+                accounts.back()["supportTags"] = account.admin ? users_.supportTags(usersFile(), account.id) : std::vector<std::string>{};
+            }
         }
         sendJson(res, 200, {{"users", accounts}});
     }
 
+    void handleRevokeAdmin(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int actorId = 0;
+        if (!authenticate(req, res, actorId)) return;
+        if (actorId != ownerId_) {
+            sendError(res, 403, "FORBIDDEN", "Снимать права администратора может только владелец.");
+            return;
+        }
+        const int id = pathId(req);
+        if (id == 0) { sendValidation(res, "Некорректный ID пользователя."); return; }
+        if (id == ownerId_) {
+            sendError(res, 409, "OWNER_ROLE", "Роль владельца изменить нельзя.");
+            return;
+        }
+        if (!users_.revokeAdmin(usersFile(), id)) {
+            sendNotFound(res, "Пользователь не найден.");
+            return;
+        }
+        res.status = 204;
+    }
+
     void handleGrantAdmin(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
         if (!authorizeAdmin(req, res)) return;
         const int id = pathId(req);
         if (id == 0) { sendValidation(res, "Некорректный ID пользователя."); return; }

@@ -272,6 +272,30 @@ paths:
         "409":
           description: Роль владельца нельзя изменить
 
+    delete:
+      tags: [Auth]
+      summary: Снять права администратора (только владелец)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "204":
+          description: Права сняты или их не было
+        "400":
+          description: Некорректный ID пользователя
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Требуются права владельца
+        "404":
+          description: Пользователь не найден
+        "409":
+          description: Роль владельца нельзя изменить
+
   /tasks:
     get:
       tags: [Tasks, Search]

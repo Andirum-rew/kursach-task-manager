@@ -87,12 +87,34 @@ public:
                                  const std::string* newPassword, std::string& message);
     bool isAdmin(const std::string& path, int userId) const;
     bool grantAdmin(const std::string& path, int userId) const;
+    bool revokeAdmin(const std::string& path, int userId) const;
     struct Account {
         int id;
         std::string login;
         bool admin;
+        bool supportNotifications;
+    };
+    struct Ticket {
+        int id;
+        std::string login;
+        std::string text;
+        std::string reply;
+        std::string tag;
+    };
+    struct SupportAudit {
+        std::string actor, action, at;
+        int ticketId;
     };
     std::vector<Account> listAccounts(const std::string& path) const;
+    bool setSupportNotifications(const std::string& path, int id, bool enabled) const;
+    bool supportNotifications(const std::string& path, int id) const;
+    int pendingTickets(const std::string& path, int scopedAdmin) const;
+    void createTicket(const std::string& path, int userId, const std::string& text, const std::string& tag) const;
+    std::vector<Ticket> listTickets(const std::string& path, int userId, int scopedAdmin) const;
+    bool changeTicket(const std::string& path, int ticketId, int actor, bool owner, bool retag, const std::string& value) const;
+    bool setSupportTags(const std::string& path, int actor, int admin, const std::vector<std::string>& tags) const;
+    std::vector<std::string> supportTags(const std::string& path, int admin) const;
+    std::vector<SupportAudit> supportAudit(const std::string& path) const;
 
 private:
     bool loadRecords(std::istream& input, std::string& error);

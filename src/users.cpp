@@ -306,7 +306,23 @@ bool UserStore::initializeRoles(const std::string& path, const std::string& owne
         auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
         sqlCheck(db.get(), sqlite3_exec(db.get(),
             "CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY);"
-            "CREATE TABLE IF NOT EXISTS owner (slot INTEGER PRIMARY KEY CHECK(slot = 1), user_id INTEGER NOT NULL)", nullptr, nullptr, nullptr));
+            "CREATE TABLE IF NOT EXISTS owner (slot INTEGER PRIMARY KEY CHECK(slot = 1), user_id INTEGER NOT NULL);"
+            "CREATE TABLE IF NOT EXISTS support_watchers (user_id INTEGER PRIMARY KEY);"
+            "CREATE TRIGGER IF NOT EXISTS clear_support_watcher AFTER DELETE ON admins BEGIN DELETE FROM support_watchers WHERE user_id = OLD.user_id; END;"
+            "CREATE TABLE IF NOT EXISTS support_tickets (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, body TEXT NOT NULL, reply TEXT NOT NULL DEFAULT '');"
+            "CREATE TABLE IF NOT EXISTS support_tags (user_id INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(user_id, tag));"
+            "CREATE TABLE IF NOT EXISTS support_audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, ticket_id INTEGER NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);"
+            "CREATE TRIGGER IF NOT EXISTS clear_support_tags AFTER DELETE ON admins BEGIN DELETE FROM support_tags WHERE user_id = OLD.user_id; END;", nullptr, nullptr, nullptr));
+        bool tagged = false;
+        {
+            auto columns = prepare(db.get(), "PRAGMA table_info(support_tickets)");
+            int columnRc;
+            while ((columnRc = sqlite3_step(columns.get())) == SQLITE_ROW) {
+                if (std::string(reinterpret_cast<const char*>(sqlite3_column_text(columns.get(), 1))) == "tag") tagged = true;
+            }
+            sqlCheck(db.get(), columnRc, SQLITE_DONE);
+        }
+        if (!tagged) sqlCheck(db.get(), sqlite3_exec(db.get(), "ALTER TABLE support_tickets ADD COLUMN tag TEXT NOT NULL DEFAULT 'other'", nullptr, nullptr, nullptr));
         auto lookup = prepare(db.get(), "SELECT user_id FROM owner WHERE slot = 1");
         const int rc = sqlite3_step(lookup.get());
         if (rc == SQLITE_ROW) {
@@ -405,18 +421,157 @@ bool UserStore::grantAdmin(const std::string& path, int userId) const {
     return isAdmin(path, userId);
 }
 
+bool UserStore::revokeAdmin(const std::string& path, int userId) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    auto target = prepare(db.get(), "SELECT 1 FROM users WHERE id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(target.get(), 1, userId));
+    const int rc = sqlite3_step(target.get());
+    if (rc == SQLITE_DONE) return false;
+    sqlCheck(db.get(), rc, SQLITE_ROW);
+    target.reset();
+    auto stmt = prepare(db.get(), "DELETE FROM admins WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, userId));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+    return true;
+}
+
 std::vector<UserStore::Account> UserStore::listAccounts(const std::string& path) const {
     auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
-    auto stmt = prepare(db.get(), "SELECT id, login, admins.user_id IS NOT NULL FROM users LEFT JOIN admins ON admins.user_id = users.id ORDER BY login");
+    auto stmt = prepare(db.get(), "SELECT id, login, admins.user_id IS NOT NULL, support_watchers.user_id IS NOT NULL FROM users LEFT JOIN admins ON admins.user_id = users.id LEFT JOIN support_watchers ON support_watchers.user_id = users.id ORDER BY login");
     std::vector<Account> accounts;
     int rc;
     while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
         accounts.push_back({sqlite3_column_int(stmt.get(), 0),
                             reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 1)),
-                            sqlite3_column_int(stmt.get(), 2) != 0});
+                            sqlite3_column_int(stmt.get(), 2) != 0, sqlite3_column_int(stmt.get(), 3) != 0});
     }
     sqlCheck(db.get(), rc, SQLITE_DONE);
     return accounts;
+}
+
+bool UserStore::setSupportNotifications(const std::string& path, int id, bool enabled) const {
+    if (!isAdmin(path, id)) return false;
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    auto stmt = prepare(db.get(), enabled ? "INSERT OR IGNORE INTO support_watchers VALUES (?)" : "DELETE FROM support_watchers WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, id));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+    return true;
+}
+
+bool UserStore::supportNotifications(const std::string& path, int id) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT 1 FROM support_watchers WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, id));
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_ROW) return true;
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return false;
+}
+
+int UserStore::pendingTickets(const std::string& path, int scopedAdmin) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT count(*) FROM support_tickets t WHERE reply = '' AND (?1 = 0 OR EXISTS (SELECT 1 FROM support_tags s WHERE s.user_id = ?1 AND s.tag = t.tag))");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, scopedAdmin));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_ROW);
+    return sqlite3_column_int(stmt.get(), 0);
+}
+
+void UserStore::createTicket(const std::string& path, int userId, const std::string& text, const std::string& tag) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    auto stmt = prepare(db.get(), "INSERT INTO support_tickets(user_id, body, tag) VALUES (?, ?, ?)");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, userId));
+    sqlCheck(db.get(), sqlite3_bind_text(stmt.get(), 2, text.data(), static_cast<int>(text.size()), SQLITE_TRANSIENT));
+    sqlCheck(db.get(), sqlite3_bind_text(stmt.get(), 3, tag.c_str(), -1, SQLITE_TRANSIENT));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+}
+
+std::vector<UserStore::Ticket> UserStore::listTickets(const std::string& path, int userId, int scopedAdmin) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT t.id, u.login, t.body, t.reply, t.tag FROM support_tickets t JOIN users u ON t.user_id = u.id WHERE (?1 = 0 OR t.user_id = ?1) AND (?2 = 0 OR EXISTS (SELECT 1 FROM support_tags s WHERE s.user_id = ?2 AND s.tag = t.tag)) ORDER BY t.id DESC");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, userId));
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 2, scopedAdmin));
+    std::vector<Ticket> tickets;
+    int rc;
+    while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+        auto text = [&](int column) { return reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), column)); };
+        tickets.push_back({sqlite3_column_int(stmt.get(), 0), text(1), text(2), text(3), text(4)});
+    }
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return tickets;
+}
+
+namespace {
+void execSql(sqlite3* db, const char* sql) {
+    sqlCheck(db, sqlite3_exec(db, sql, nullptr, nullptr, nullptr));
+}
+
+void recordSupportAction(sqlite3* db, int actor, const std::string& action, int ticketId) {
+    auto stmt = prepare(db, "INSERT INTO support_audit(actor, action, ticket_id) SELECT login, ?, ? FROM users WHERE id = ?");
+    sqlCheck(db, sqlite3_bind_text(stmt.get(), 1, action.c_str(), -1, SQLITE_TRANSIENT));
+    sqlCheck(db, sqlite3_bind_int(stmt.get(), 2, ticketId));
+    sqlCheck(db, sqlite3_bind_int(stmt.get(), 3, actor));
+    sqlCheck(db, sqlite3_step(stmt.get()), SQLITE_DONE);
+}
+}
+
+bool UserStore::changeTicket(const std::string& path, int ticketId, int actor, bool owner, bool retag, const std::string& value) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    execSql(db.get(), "BEGIN IMMEDIATE");
+    auto stmt = prepare(db.get(), retag
+        ? "UPDATE support_tickets SET tag = ?1 WHERE id = ?2 AND (?3 = 0 OR (tag IN (SELECT tag FROM support_tags WHERE user_id = ?3) AND ?1 IN (SELECT tag FROM support_tags WHERE user_id = ?3)))"
+        : "UPDATE support_tickets SET reply = ?1 WHERE id = ?2 AND reply = '' AND (?3 = 0 OR tag IN (SELECT tag FROM support_tags WHERE user_id = ?3))");
+    sqlCheck(db.get(), sqlite3_bind_text(stmt.get(), 1, value.c_str(), -1, SQLITE_TRANSIENT));
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 2, ticketId));
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 3, owner ? 0 : actor));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+    if (sqlite3_changes(db.get()) != 1) return false;
+    recordSupportAction(db.get(), actor, retag ? "Тег изменён: " + value : "Отправлен ответ", ticketId);
+    execSql(db.get(), "COMMIT");
+    return true;
+}
+
+bool UserStore::setSupportTags(const std::string& path, int actor, int admin, const std::vector<std::string>& tags) const {
+    if (!isAdmin(path, admin)) return false;
+    std::string login;
+    if (!getLogin(admin, login)) return false;
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    execSql(db.get(), "BEGIN IMMEDIATE");
+    auto clear = prepare(db.get(), "DELETE FROM support_tags WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(clear.get(), 1, admin));
+    sqlCheck(db.get(), sqlite3_step(clear.get()), SQLITE_DONE);
+    for (const auto& tag : tags) {
+        auto stmt = prepare(db.get(), "INSERT OR IGNORE INTO support_tags VALUES (?, ?)");
+        sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, admin));
+        sqlCheck(db.get(), sqlite3_bind_text(stmt.get(), 2, tag.c_str(), -1, SQLITE_TRANSIENT));
+        sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+    }
+    recordSupportAction(db.get(), actor, "Изменён доступ к тегам: " + login, 0);
+    execSql(db.get(), "COMMIT");
+    return true;
+}
+
+std::vector<std::string> UserStore::supportTags(const std::string& path, int admin) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT tag FROM support_tags WHERE user_id = ? ORDER BY tag");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, admin));
+    std::vector<std::string> tags;
+    int rc;
+    while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) tags.emplace_back(reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 0)));
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return tags;
+}
+
+std::vector<UserStore::SupportAudit> UserStore::supportAudit(const std::string& path) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT actor, action, at, ticket_id FROM support_audit ORDER BY id DESC LIMIT 200");
+    std::vector<SupportAudit> audit;
+    int rc;
+    while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+        auto text = [&](int i) { return reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), i)); };
+        audit.push_back({text(0), text(1), text(2), sqlite3_column_int(stmt.get(), 3)});
+    }
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return audit;
 }
 
 bool UserStore::saveToDatabase(const std::string& path, std::string& error) const {
