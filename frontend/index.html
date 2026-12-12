@@ -82,6 +82,7 @@
       <button type="button" class="nav-item" data-view="support">Поддержка <span id="support-badge" class="support-badge" hidden></span></button>
       <button type="button" class="nav-item" data-view="account">Аккаунт</button>
       <button type="button" class="nav-item" data-view="admin" id="admin-nav" hidden>Админ-панель</button>
+      <button type="button" class="nav-item" data-view="audit" id="audit-nav" hidden>Журнал действий</button>
     </nav>
     <div class="rail-user">
       <span class="rail-login" id="user-login"></span>
@@ -276,11 +277,7 @@
       <p id="support-status" role="status"></p>
       <p id="support-no-results" role="status" hidden>Обращения не найдены.</p>
       <div id="support-tickets" class="support-tickets"></div>
-      <details id="support-audit" hidden>
-        <summary>Журнал действий поддержки</summary>
-        <p id="support-audit-empty" hidden>Действий пока нет.</p>
-        <ul id="support-audit-list"></ul>
-      </details>
+
     </section>
 
     <section class="view" id="view-account" aria-labelledby="title-account" hidden>
@@ -309,6 +306,11 @@
       </div>
       <p id="admin-status" role="status"></p>
       <ul id="admin-users" class="admin-users" aria-label="Пользователи"></ul>
+    </section>
+    <section class="view" id="view-audit" aria-labelledby="title-audit" hidden>
+      <header class="view-head"><h1 class="view-title" id="title-audit" tabindex="-1">Журнал действий поддержки</h1><button type="button" class="btn" id="audit-refresh">Обновить</button></header>
+      <p id="audit-status" role="status"></p>
+      <ul id="support-audit-list" class="admin-users"></ul>
     </section>
   </main>
 </div>
