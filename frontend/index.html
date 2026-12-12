@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500&family=Unbounded:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/alpine.css">
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -20,6 +21,8 @@
 <!-- ===== Вход и регистрация ===== -->
 <main class="auth" id="auth" hidden>
   <div class="auth-art" aria-hidden="true">
+    <p class="auth-wordmark">Velnora</p>
+    <span class="auth-kicker">Личный планировщик</span>
     <svg viewBox="0 0 360 320" width="100%" role="img" focusable="false">
       <rect x="40" y="46" width="214" height="252" rx="16" fill="#4B2A9A" transform="rotate(-5 147 172)"/>
       <rect x="40" y="46" width="214" height="252" rx="16" fill="none" stroke="#2A1B4B" stroke-width="3" transform="rotate(-5 147 172)"/>
@@ -45,7 +48,7 @@
 
   <section class="auth-panel" aria-labelledby="auth-title">
     <p class="brand brand--big">Velnora</p>
-    <h1 id="auth-title" class="auth-title">Личный<br>планировщик</h1>
+    <h1 id="auth-title" class="auth-title">Личный кабинет</h1>
     <div class="seg" role="tablist" aria-label="Вход или регистрация">
       <button type="button" role="tab" id="tab-login" aria-selected="true">Вход</button>
       <button type="button" role="tab" id="tab-register" aria-selected="false">Регистрация</button>
@@ -82,6 +85,7 @@
       <button type="button" class="nav-item" data-view="support">Поддержка <span id="support-badge" class="support-badge" hidden></span></button>
       <button type="button" class="nav-item" data-view="account">Аккаунт</button>
       <button type="button" class="nav-item" data-view="admin" id="admin-nav" hidden>Админ-панель</button>
+      <button type="button" class="nav-item" data-view="analytics" id="analytics-nav" hidden>Аналитика</button>
       <button type="button" class="nav-item" data-view="audit" id="audit-nav" hidden>Журнал действий</button>
     </nav>
     <div class="rail-user">
@@ -223,7 +227,7 @@
           <h2 class="section-title">Самые приоритетные</h2>
           <form id="top-form" class="top-form" novalidate>
             <label class="field field--narrow"><span>Сколько</span><input id="top-n" type="number" min="1" value="5"></label>
-            <fieldset class="field">
+            <fieldset class="field" id="top-methods">
               <legend>Как искать</legend>
               <label class="radio"><input type="radio" name="top-method" value="sort" checked> Сортировкой</label>
               <label class="radio"><input type="radio" name="top-method" value="bst"> Деревом поиска</label>
@@ -262,6 +266,10 @@
       <p class="side-note">Если в файле хотя бы одна задача записана неверно, не добавится ни одна. Примеры:
         <a href="examples/tasks.csv" download>tasks.csv</a>, <a href="examples/tasks.json" download>tasks.json</a>.
         В CSV теги пишутся в последнем столбце как список в кавычках, например <code>"[""Книги"",""Фильмы""]"</code>. У каждой задачи в файле должен быть свой <code>id</code>.</p>
+    </section>
+    <section class="view" id="view-analytics" aria-labelledby="title-analytics" hidden>
+      <header class="view-head"><h1 class="view-title" id="title-analytics" tabindex="-1">Аналитика</h1><button class="btn btn-primary" type="button" id="measure">Запустить замеры</button></header>
+      <p id="analytics-status" role="status"></p><div id="analytics-body"></div>
     </section>
     <section class="view" id="view-support" aria-labelledby="title-support" hidden>
       <header class="view-head"><h1 id="title-support" class="view-title" tabindex="-1">Поддержка</h1><button type="button" class="btn" id="support-refresh">Обновить</button></header>

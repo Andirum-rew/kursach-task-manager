@@ -306,6 +306,8 @@ bool UserStore::initializeRoles(const std::string& path, const std::string& owne
         auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
         sqlCheck(db.get(), sqlite3_exec(db.get(),
             "CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY);"
+            "CREATE TABLE IF NOT EXISTS analytics_access (user_id INTEGER PRIMARY KEY);"
+            "CREATE TRIGGER IF NOT EXISTS clear_analytics_access AFTER DELETE ON admins BEGIN DELETE FROM analytics_access WHERE user_id = OLD.user_id; END;"
             "CREATE TABLE IF NOT EXISTS owner (slot INTEGER PRIMARY KEY CHECK(slot = 1), user_id INTEGER NOT NULL);"
             "CREATE TABLE IF NOT EXISTS support_watchers (user_id INTEGER PRIMARY KEY);"
             "CREATE TRIGGER IF NOT EXISTS clear_support_watcher AFTER DELETE ON admins BEGIN DELETE FROM support_watchers WHERE user_id = OLD.user_id; END;"
@@ -405,6 +407,30 @@ AuthStatus UserStore::updateCredentials(const std::string& path, int userId,
         return AuthStatus::Ok;
     }
     return AuthStatus::Unauthorized;
+}
+
+bool UserStore::analyticsAccess(const std::string& path, int id) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT 1 FROM analytics_access JOIN admins USING(user_id) WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, id));
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_ROW) return true;
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return false;
+}
+
+void UserStore::setAnalyticsAccess(const std::string& path, int id, bool enabled) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    auto stmt = prepare(db.get(), enabled ? "INSERT OR IGNORE INTO analytics_access VALUES (?)" : "DELETE FROM analytics_access WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, id));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+}
+
+std::vector<int> UserStore::analyticsCounts(const std::string& path) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM support_tickets), (SELECT count(*) FROM support_tickets WHERE reply = '')");
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_ROW);
+    return {sqlite3_column_int(stmt.get(), 0), sqlite3_column_int(stmt.get(), 1), sqlite3_column_int(stmt.get(), 2)};
 }
 
 bool UserStore::isAdmin(const std::string& path, int userId) const {

@@ -85,6 +85,9 @@ public:
     AuthStatus updateCredentials(const std::string& path, int userId,
                                  const std::string& currentPassword, const std::string* newLogin,
                                  const std::string* newPassword, std::string& message);
+    bool analyticsAccess(const std::string&, int) const;
+    void setAnalyticsAccess(const std::string&, int, bool) const;
+    std::vector<int> analyticsCounts(const std::string&) const;
     bool isAdmin(const std::string& path, int userId) const;
     bool grantAdmin(const std::string& path, int userId) const;
     bool revokeAdmin(const std::string& path, int userId) const;

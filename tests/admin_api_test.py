@@ -77,14 +77,14 @@ class AdminApiTest(unittest.TestCase):
         self.call('PATCH', '/auth/me', 409, first, {'currentPassword': 'test-password', 'login': 'oThEr'})
         self.call('PATCH', '/auth/me', 204, first, {'currentPassword': 'test-password', 'login': 'Renamed'})
         self.assertEqual(self.call('GET', '/auth/me', 200, first)[0],
-                         {'id': owner_id, 'login': 'Renamed', 'role': 'owner'})
+                         {'id': owner_id, 'login': 'Renamed', 'role': 'owner', 'analytics': True})
         self.call('PATCH', '/auth/me', 204, first, {'currentPassword': 'test-password', 'password': 'new-password'})
         self.call('GET', '/auth/me', 401, first)
         self.call('GET', '/auth/me', 401, second)
         self.call('POST', '/auth/login', 401, body={'login': 'Renamed', 'password': 'test-password'})
         self.start('Owner')
         user = self.call('POST', '/auth/login', 200, body={'login': 'Renamed', 'password': 'new-password'})[0]
-        self.assertEqual(user, {'id': owner_id, 'login': 'Renamed', 'role': 'owner'})
+        self.assertEqual(user, {'id': owner_id, 'login': 'Renamed', 'role': 'owner', 'analytics': True})
 
     def test_support_visibility_notifications_and_reply(self):
         self.start()

@@ -31,12 +31,22 @@ export function validateFilters() {
 }
 
 // Параметры для GET /api/tasks. Пустые значения клиент не отправляет.
+export function updateSortAccess(user) {
+  const allowed = ['owner', 'admin'].includes(user?.role);
+  for (const key of ['searchAlgorithm', 'sortAlgorithm']) {
+    const control = $(controls[key]);
+    control.closest('label').hidden = !allowed;
+    control.disabled = !allowed;
+  }
+}
+
 export function buildQuery() {
   const f = state.filters;
   const search = f.search.trim();
+  const customSort = ['owner', 'admin'].includes(state.user?.role);
   return {
     search: search || undefined,
-    searchAlgorithm: search ? f.searchAlgorithm : undefined,
+    searchAlgorithm: search && customSort ? f.searchAlgorithm : undefined,
     status: f.status || undefined,
     priorityMin: f.priorityMin || undefined,
     priorityMax: f.priorityMax || undefined,
@@ -48,7 +58,7 @@ export function buildQuery() {
     tagMatch: f.tags.length > 1 ? f.tagMatch : undefined,
     sortBy: f.sortBy,
     sortOrder: f.sortOrder,
-    sortAlgorithm: f.sortAlgorithm,
+    sortAlgorithm: customSort ? f.sortAlgorithm : undefined,
   };
 }
 

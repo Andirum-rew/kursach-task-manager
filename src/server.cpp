@@ -252,6 +252,8 @@ public:
         svr.Put(R"(/api/admin/users/(\d+)/support)", [this](const httplib::Request& r, httplib::Response& s) { handleSupportSettings(r, s); });
 
         // --- задачи (специальные маршруты раньше маршрутов с id; id принимает только цифры)
+        svr.Get("/api/analytics", [this](const auto& r, auto& s) { handleAnalytics(r, s); });
+        svr.Put(R"(/api/admin/users/(\d+)/analytics)", [this](const auto& r, auto& s) { handleAnalyticsAccess(r, s); });
         svr.Get("/api/tasks/top", guarded(&App::handleTop));
         svr.Get("/api/tasks/statistics", guarded(&App::handleStatistics));
         svr.Get("/api/tasks/recommendations", guarded(&App::handleRecommendations));
@@ -416,7 +418,7 @@ private:
         users_.getLogin(userId, storedLogin);
         res.set_header("Set-Cookie", std::string(SESSION_COOKIE) + "=" + token +
                        "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" + std::to_string(SESSION_MAX_AGE));
-        sendJson(res, 200, {{"id", userId}, {"login", storedLogin}, {"role", roleFor(userId)}});
+        sendJson(res, 200, {{"id", userId}, {"login", storedLogin}, {"role", roleFor(userId)}, {"analytics", canAnalytics(userId)}});
     }
 
     void handleLogout(const httplib::Request& req, httplib::Response& res) {
@@ -431,7 +433,7 @@ private:
         if (!authenticate(req, res, userId)) return;
         std::string login;
         users_.getLogin(userId, login);
-        sendJson(res, 200, {{"id", userId}, {"login", login}, {"role", roleFor(userId)}});
+        sendJson(res, 200, {{"id", userId}, {"login", login}, {"role", roleFor(userId)}, {"analytics", canAnalytics(userId)}});
     }
 
     void handleUpdateAccount(const httplib::Request& req, httplib::Response& res) {
@@ -459,6 +461,58 @@ private:
             res.set_header("Set-Cookie", std::string(SESSION_COOKIE) + "=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
         }
         res.status = 204;
+    }
+
+    bool canAnalytics(int id) const { return id == ownerId_ || users_.analyticsAccess(usersFile(), id); }
+
+    void handleAnalyticsAccess(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int actor = 0;
+        if (!authenticate(req, res, actor)) return;
+        if (actor != ownerId_) { sendError(res, 403, "FORBIDDEN", "Owner access required."); return; }
+        const auto data = json::parse(req.body, nullptr, false);
+        if (!data.is_object() || !data.contains("enabled") || !data["enabled"].is_boolean()) {
+            sendValidation(res, "Expected a boolean enabled field."); return;
+        }
+        const int id = pathId(req);
+        if (id == ownerId_ || !users_.isAdmin(usersFile(), id)) { sendNotFound(res, "Administrator not found."); return; }
+        users_.setAnalyticsAccess(usersFile(), id, data["enabled"].get<bool>());
+        res.status = 204;
+    }
+
+    void handleAnalytics(const httplib::Request& req, httplib::Response& res) {
+        int id = 0;
+        if (!authenticate(req, res, id)) return;
+        if (!canAnalytics(id)) { sendError(res, 403, "FORBIDDEN", "Analytics access required."); return; }
+        const auto counts = users_.analyticsCounts(usersFile());
+        int admins = 0;
+        for (const auto& account : users_.listAccounts(usersFile())) if (account.admin && account.id != ownerId_) ++admins;
+        const int owners = ownerId_ ? 1 : 0;
+        json result = {{"accounts", {{"owner", owners}, {"admin", admins}, {"user", counts[0] - owners - admins}}},
+                       {"tickets", {{"pending", counts[2]}, {"answered", counts[1] - counts[2]}}}};
+        if (req.has_param("measure")) {
+            std::vector<Task> sample;
+            for (int i = 1; i <= 1000; ++i) {
+                Task t; t.id = i; t.priority = (i * 7 % 5) + 1; sample.push_back(t);
+            }
+            auto measure = [&](auto operation) {
+                std::vector<long long> times;
+                for (int i = 0; i < 5; ++i) {
+                    auto copy = sample;
+                    const auto start = std::chrono::steady_clock::now();
+                    operation(copy);
+                    times.push_back(microsSince(start));
+                }
+                std::sort(times.begin(), times.end());
+                return times[2];
+            };
+            result["sorting"] = {{"quick", measure([](auto& a){ quickSort(a, SortField::PRIORITY); })},
+                                 {"merge", measure([](auto& a){ mergeSort(a, SortField::PRIORITY); })},
+                                 {"insertion", measure([](auto& a){ insertionSort(a, SortField::PRIORITY); })}};
+            result["top"] = {{"sort", measure([](auto& a){ getTopNByPriority(a, 10); })},
+                             {"bst", measure([](auto& a){ TaskBST tree(TaskBST::KeyMode::ByPriority); tree.rebuild(a); tree.getTopNByPriority(10); })}};
+        }
+        sendJson(res, 200, result);
     }
 
     const char* roleFor(int userId) const {
@@ -635,6 +689,7 @@ private:
             accounts.push_back({{"id", account.id}, {"login", account.login},
                                 {"role", account.id == ownerId_ ? "owner" : account.admin ? "admin" : "user"}});
             if (sessionIsOwner) {
+                accounts.back()["analytics"] = account.admin && users_.analyticsAccess(usersFile(), account.id);
                 accounts.back()["supportNotifications"] = account.supportNotifications;
                 accounts.back()["supportTags"] = account.admin ? users_.supportTags(usersFile(), account.id) : std::vector<std::string>{};
             }
@@ -768,7 +823,7 @@ private:
         return true;
     }
 
-    void handleList(const httplib::Request& req, httplib::Response& res, int, UserWorkspace& ws) {
+    void handleList(const httplib::Request& req, httplib::Response& res, int userId, UserWorkspace& ws) {
         std::string error, v;
         TaskFilters filters;
         bool overdue = false, dueToday = false;
@@ -832,14 +887,15 @@ private:
             filters.matchAllTags = (v == "all");
         }
 
+        const bool customSort = userId == ownerId_ || users_.isAdmin(usersFile(), userId);
         std::string searchText, searchAlgorithm = "linear";
         param(req, "search", searchText);
-        if (param(req, "searchAlgorithm", v)) {
+        if (customSort && param(req, "searchAlgorithm", v)) {
             if (v != "linear" && v != "binary") { sendValidation(res, "Параметр searchAlgorithm должен быть linear или binary."); return; }
             searchAlgorithm = v;
         }
 
-        SortField field = SortField::ID;
+        SortField field = customSort ? SortField::ID : SortField::DEADLINE;
         if (param(req, "sortBy", v)) {
             if (v == "id") field = SortField::ID;
             else if (v == "priority") field = SortField::PRIORITY;
@@ -853,8 +909,8 @@ private:
             else if (v == "desc") order = SortOrder::DESC;
             else { sendValidation(res, "Параметр sortOrder должен быть asc или desc."); return; }
         }
-        std::string sortAlgorithm = "quick";
-        if (param(req, "sortAlgorithm", v)) {
+        std::string sortAlgorithm = customSort ? "quick" : "merge";
+        if (customSort && param(req, "sortAlgorithm", v)) {
             if (v != "quick" && v != "insertion" && v != "merge") {
                 sendValidation(res, "Параметр sortAlgorithm должен быть quick, insertion или merge.");
                 return;
@@ -893,14 +949,14 @@ private:
         sendJson(res, 200, tasksToJson(result));
     }
 
-    void handleTop(const httplib::Request& req, httplib::Response& res, int, UserWorkspace& ws) {
+    void handleTop(const httplib::Request& req, httplib::Response& res, int userId, UserWorkspace& ws) {
         int n = 0;
         if (!req.has_param("n") || !parseInt(req.get_param_value("n"), n) || n < 1) {
             sendValidation(res, "Параметр n обязателен и должен быть целым числом не меньше 1.");
             return;
         }
         std::string method = "sort";
-        if (req.has_param("method")) method = req.get_param_value("method");
+        if ((userId == ownerId_ || users_.isAdmin(usersFile(), userId)) && req.has_param("method")) method = req.get_param_value("method");
         if (method != "sort" && method != "bst") {
             sendValidation(res, "Параметр method должен быть sort или bst.");
             return;

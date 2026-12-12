@@ -75,6 +75,11 @@ export const admin = {
   supportNotifications: (id, enabled) => request('PUT', `/api/admin/users/${id}/support`, { body: { enabled } }),
 };
 
+export const analytics = {
+  get: (measure = false) => json(request('GET', '/api/analytics', { query: measure ? { measure: 1 } : {} })),
+  set: (id, enabled) => request('PUT', `/api/admin/users/${id}/analytics`, { body: { enabled } }),
+};
+
 export const support = {
   list: () => json(request('GET', '/api/support')),
   count: () => json(request('GET', '/api/support', { query: { count: 1 }, silent401: true })),

@@ -3,7 +3,7 @@ import * as api from './api.js';
 import { state, setRefresh, setSwitchView } from './state.js';
 import { $, toast } from './utils.js';
 import { initAuth, showAuth } from './auth.js';
-import { initFilters } from './filters.js';
+import { initFilters, updateSortAccess } from './filters.js';
 import { initTags, renderTags } from './tags.js';
 import { initTasks, loadVisible } from './tasks.js';
 import { initDependencies, renderDeps } from './dependencies.js';
@@ -29,6 +29,8 @@ themeToggle.addEventListener('click', () => {
   applyTheme(savedTheme);
   try { localStorage.setItem('velnora-theme', savedTheme); } catch { /* хранилище недоступно */ }
 });
+
+import { renderAnalytics, updateAnalyticsAccess } from './analytics.js';
 
 let started = false;
 let refreshToken = 0;
@@ -65,6 +67,7 @@ function switchView(name) {
   if (name === 'admin') renderAdmins();
   if (name === 'support') renderSupport();
   if (name === 'audit') loadAudit();
+  if (name === 'analytics') renderAnalytics();
 }
 
 async function saveAccount(event) {
@@ -104,6 +107,12 @@ async function saveAccount(event) {
 
 function enterApp(user) {
   state.user = user;
+  updateSortAccess(user);
+  updateAnalyticsAccess(user);
+  const staff = ['owner', 'admin'].includes(user.role);
+  $('top-methods').hidden = !staff;
+  $('top-compare').hidden = !staff;
+  $('top-result').replaceChildren();
   updateAdminAccess(user);
   watchSupport(user);
   $('auth').hidden = true;
@@ -116,9 +125,10 @@ function enterApp(user) {
     initTasks();
     initDependencies();
     initStats();
+    $('measure').addEventListener('click', () => renderAnalytics(true));
     initImport();
     initSupport();
-    audit-refresh.addEventListener('click', loadAudit);
+    $('audit-refresh').addEventListener('click', loadAudit);
     for (const button of document.querySelectorAll('.nav-item')) {
       button.addEventListener('click', () => switchView(button.dataset.view));
     }
@@ -138,6 +148,7 @@ function enterApp(user) {
 function leaveApp(message = '') {
   state.user = null;
   updateAdminAccess(null);
+  updateAnalyticsAccess(null);
   watchSupport(null);
   $('account-form').reset();
   $('account-status').textContent = '';
