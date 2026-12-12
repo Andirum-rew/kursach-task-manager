@@ -84,8 +84,7 @@ function syncPick() {
 export async function renderDeps() {
   // Списки выбора заполняем даже если запросы ниже не удались.
   fillSelect($('dep-task'), $('dep-task').value);
-  fillSelect($('dep-on'), $('dep-on').value);
-  if (state.all.length > 1 && $('dep-task').value === $('dep-on').value) $('dep-on').selectedIndex = 1;
+  renderDependencyOptions();
   renderPick(state.all);
 
   try {
@@ -101,28 +100,39 @@ export async function renderDeps() {
   }
 }
 
-const FRIENDLY = {
-  DEPENDENCY_CYCLE: (a, b) => `Так не получится: «${b}» уже зависит от «${a}» (напрямую или через другие задачи), и выйдет замкнутый круг.`,
-  DEPENDENCY_EXISTS: () => 'Такая связь уже есть.',
-};
+function renderDependencyOptions() {
+  const list = $('dep-options');
+  const keep = new Set([...list.querySelectorAll('input:checked')].map(input => input.value));
+  list.replaceChildren();
+  for (const task of state.all) {
+    if (String(task.id) === $('dep-task').value) continue;
+    const box = el('input', { type: 'checkbox', value: String(task.id) });
+    box.checked = keep.has(box.value);
+    list.append(el('li', {}, el('label', {}, box, el('span', { class: 'name' }, task.name))));
+  }
+  if (!list.children.length) list.append(el('li', {}, 'Нужно хотя бы две задачи.'));
+}
 
 export function initDependencies() {
-  $('dep-form').addEventListener('submit', async (event) => {
+  $('dep-task').addEventListener('change', renderDependencyOptions);
+  $('dep-form').addEventListener('submit', async event => {
     event.preventDefault();
     showError('');
-    const taskId = Number($('dep-task').value);
-    const dependsOn = Number($('dep-on').value);
-    if (!taskId || !dependsOn) return showError('Сначала добавьте хотя бы две задачи.');
-    if (taskId === dependsOn) return showError('Задача не может зависеть от самой себя. Выберите две разные.');
+    const anchor = Number($('dep-task').value);
+    const before = document.querySelector('input[name="dep-direction"]:checked').value === 'before';
+    const ids = [...$('dep-options').querySelectorAll('input:checked')].map(input => Number(input.value));
+    if (!anchor || !ids.length) return showError('Выбери опорную и хотя бы одну связанную задачу.');
+    const edges = ids.map(id => before ? { taskId: anchor, dependsOn: id } : { taskId: id, dependsOn: anchor });
+    const save = $('dep-save');
+    save.disabled = true;
     try {
-      await api.dependencies.add(taskId, dependsOn);
-      toast('Связь добавлена.');
+      const { added } = await api.dependencies.addBatch(edges);
+      for (const box of $('dep-options').querySelectorAll('input')) box.checked = false;
+      toast(added ? `Добавлено связей: ${added}` : 'Эти связи уже существуют.');
       await renderDeps();
     } catch (error) {
-      if (error.status === 401) return;
-      const friendly = FRIENDLY[error.code];
-      showError(friendly ? friendly(nameOf(taskId), nameOf(dependsOn)) : error.message);
-    }
+      if (error.status !== 401) showError(error.code === 'DEPENDENCY_CYCLE' ? 'Возникнет цикл. Ни одна новая связь не сохранена.' : error.message);
+    } finally { save.disabled = false; }
   });
 
   $('pick-run').addEventListener('click', async () => {
