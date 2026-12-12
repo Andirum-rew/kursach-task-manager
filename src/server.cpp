@@ -268,6 +268,7 @@ public:
 
         // --- зависимости
         svr.Get("/api/dependencies", guarded(&App::handleDepsList));
+        svr.Post("/api/dependencies/batch", guarded(&App::handleDepsBatch));
         svr.Post("/api/dependencies", guarded(&App::handleDepsAdd));
         svr.Delete("/api/dependencies", guarded(&App::handleDepsRemove));
 
@@ -1075,6 +1076,31 @@ private:
         taskId = static_cast<int>(a);
         dependsOn = static_cast<int>(b);
         return true;
+    }
+
+    void handleDepsBatch(const httplib::Request& req, httplib::Response& res, int, UserWorkspace& ws) {
+        const auto body = json::parse(req.body, nullptr, false);
+        if (!body.is_array() || body.empty() || body.size() > 500) {
+            sendValidation(res, "Select between 1 and 500 dependencies."); return;
+        }
+        auto candidate = ws.graph;
+        int added = 0;
+        for (const auto& edge : body) {
+            int task = 0, prerequisite = 0;
+            std::string error;
+            if (!parseDependencyBody(edge.dump(), task, prerequisite, error)) { sendValidation(res, error); return; }
+            if (task == prerequisite) { sendValidation(res, "A task cannot depend on itself."); return; }
+            if (!ws.findTask(task) || !ws.findTask(prerequisite)) { sendNotFound(res, "Task not found."); return; }
+            const auto successors = candidate.getSuccessors(prerequisite);
+            if (std::find(successors.begin(), successors.end(), task) != successors.end()) continue;
+            if (!candidate.addDependency(prerequisite, task, error)) {
+                sendError(res, 409, "DEPENDENCY_CYCLE", "Dependencies would create a cycle."); return;
+            }
+            ++added;
+        }
+        std::swap(ws.graph, candidate);
+        if (!persistDeps(ws, res)) { std::swap(ws.graph, candidate); return; }
+        sendJson(res, 201, {{"added", added}});
     }
 
     void handleDepsAdd(const httplib::Request& req, httplib::Response& res, int, UserWorkspace& ws) {

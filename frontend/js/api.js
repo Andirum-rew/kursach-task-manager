@@ -108,6 +108,7 @@ export const tasks = {
 
 export const dependencies = {
   list: () => json(request('GET', '/api/dependencies')),
+  addBatch: edges => json(request('POST', '/api/dependencies/batch', { body: edges })),
   add: (taskId, dependsOn) => json(request('POST', '/api/dependencies', { body: { taskId, dependsOn } })),
   remove: (taskId, dependsOn) => request('DELETE', '/api/dependencies', { query: { taskId, dependsOn } }),
 };

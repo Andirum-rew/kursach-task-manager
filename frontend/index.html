@@ -191,10 +191,15 @@
       <div class="two-col">
         <div>
           <h2 class="section-title">Связи между задачами</h2>
-          <form id="dep-form" class="dep-form" novalidate>
-            <label class="field"><span>Задача</span><select id="dep-task"></select></label>
-            <label class="field"><span>Сначала нужно сделать</span><select id="dep-on"></select></label>
-            <button type="submit" class="btn btn-primary">Связать</button>
+          <form id="dep-form" class="form">
+            <label class="field">Опорная задача<select id="dep-task" required></select></label>
+            <fieldset class="field">
+              <legend>Направление связи</legend>
+              <label class="radio"><input type="radio" name="dep-direction" value="after" checked> Сначала опорная, потом выбранные</label>
+              <label class="radio"><input type="radio" name="dep-direction" value="before"> Сначала выбранные, потом опорная</label>
+            </fieldset>
+            <fieldset class="field"><legend>Связанные задачи</legend><ul class="pick-list" id="dep-options"></ul></fieldset>
+            <button class="btn btn-primary" id="dep-save">Сохранить связи</button>
           </form>
           <p class="form-error" id="dep-error" role="alert" hidden></p>
           <ul class="dep-list" id="dep-list"></ul>
