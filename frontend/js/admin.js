@@ -84,7 +84,24 @@ export function filterAdmins() {
           checkbox.disabled = false;
         }
       });
-      row.append(setting, supportTagSettings(user, checkbox));
+      const access = document.createElement('label');
+      access.className = 'support-setting';
+      const analytics = document.createElement('input');
+      analytics.type = 'checkbox';
+      analytics.checked = Boolean(user.analytics);
+      analytics.addEventListener('change', async () => {
+        analytics.disabled = true;
+        try {
+          await api.analytics.set(user.id, analytics.checked);
+          user.analytics = analytics.checked;
+          $('admin-status').textContent = 'Доступ к аналитике обновлён.';
+        } catch (error) {
+          analytics.checked = Boolean(user.analytics);
+          $('admin-status').textContent = error.message;
+        } finally { analytics.disabled = false; }
+      });
+      access.append(analytics, ' Доступ к аналитике');
+      row.append(setting, access, supportTagSettings(user, checkbox));
     }
     list.append(row);
   }

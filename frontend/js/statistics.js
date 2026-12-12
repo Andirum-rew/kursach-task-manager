@@ -66,11 +66,11 @@ export function initStats() {
     event.preventDefault();
     const n = readN();
     if (!n) return;
-    const method = document.querySelector('input[name="top-method"]:checked').value;
+    const method = $('top-methods').hidden ? 'sort' : document.querySelector('input[name="top-method"]:checked').value;
     const out = clear($('top-result'));
     try {
       const { data, elapsed } = await api.tasks.top(n, method);
-      out.append(topBlock(METHOD_TITLE[method], data, elapsed));
+      out.append(topBlock($('top-methods').hidden ? 'Самые приоритетные задачи' : METHOD_TITLE[method], data, $('top-methods').hidden ? NaN : elapsed));
     } catch (error) {
       if (error.status !== 401) toast(error.message, { error: true });
     }
