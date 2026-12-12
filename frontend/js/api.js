@@ -88,3 +88,8 @@ export const dependencies = {
   add: (taskId, dependsOn) => json(request('POST', '/api/dependencies', { body: { taskId, dependsOn } })),
   remove: (taskId, dependsOn) => request('DELETE', '/api/dependencies', { query: { taskId, dependsOn } }),
 };
+
+export const admin = {
+  list: () => json(request('GET', '/api/admin/users')),
+  setBlocked: (id, blocked) => request('PATCH', `/api/admin/users/${id}`, { body: { blocked } }),
+};

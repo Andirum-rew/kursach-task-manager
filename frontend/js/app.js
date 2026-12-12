@@ -8,6 +8,7 @@ import { initTags, renderTags } from './tags.js';
 import { initTasks, loadVisible } from './tasks.js';
 import { initDependencies, renderDeps } from './dependencies.js';
 import { initStats, renderStats } from './statistics.js';
+import { clearAdmin, renderAdmin } from './admin.js';
 import { initImport } from './import.js';
 
 let started = false;
@@ -32,6 +33,7 @@ async function refreshAll() {
 }
 
 function switchView(name) {
+  if (name === 'admin' && state.user?.role !== 'admin') return;
   state.view = name;
   for (const button of document.querySelectorAll('.nav-item')) {
     if (button.dataset.view === name) button.setAttribute('aria-current', 'page');
@@ -42,6 +44,7 @@ function switchView(name) {
   window.scrollTo({ top: 0 });
   if (name === 'deps') renderDeps();
   if (name === 'stats') renderStats();
+  if (name === 'admin') renderAdmin();
 }
 
 function enterApp(user) {
@@ -49,6 +52,7 @@ function enterApp(user) {
   $('auth').hidden = true;
   $('app').hidden = false;
   $('user-login').textContent = user.login;
+  $('admin-nav').hidden = user.role !== 'admin';
   if (!started) {
     started = true;
     initFilters();
@@ -71,6 +75,7 @@ function enterApp(user) {
 
 function leaveApp(message = '') {
   state.user = null;
+  clearAdmin();
   state.all = [];
   const dlg = $('task-dialog');
   if (dlg.open) dlg.close();

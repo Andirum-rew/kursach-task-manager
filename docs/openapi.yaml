@@ -1,10 +1,10 @@
 openapi: 3.0.3
 
 info:
-  title: Task Manager-Library API
+  title: Velnora API
   version: "1.2"
   description: |
-    REST API приложения Task Manager-Library: личный менеджер задач с тегами (категории библиотеки:
+    REST API приложения Velnora: личный менеджер задач с тегами (категории библиотеки:
     книги, фильмы, сериалы, игры), зависимостями между задачами и входом по логину и паролю.
 
     **Общие правила**
@@ -24,7 +24,7 @@ info:
     **Статус пунктов.** Пункты с пометкой «Предложено» расширяют исходный контракт и требуют
     согласования команды (Role B — сервер, Role G — интерфейс).
   contact:
-    name: Команда проекта Task Manager-Library
+    name: Команда проекта Velnora
 
 servers:
   - url: http://localhost:8080/api
@@ -33,6 +33,8 @@ servers:
 tags:
   - name: Auth
     description: Регистрация, вход и выход
+  - name: Admin
+    description: Управление аккаунтами
   - name: Tasks
     description: Задачи (CRUD)
   - name: Search
@@ -110,7 +112,7 @@ paths:
       description: |
         Проверяет логин и пароль и выдаёт cookie `session`.
 
-        При **любой** неудаче (неверный пароль, несуществующий логин, пустые поля) сервер
+        При **любой** неудаче (неверный пароль, несуществующий логин, пустые поля, заблокированный аккаунт) сервер
         возвращает один и тот же ответ с сообщением «Неверный логин или пароль». Требования
         к длине пароля при входе не показываются.
       security: []
@@ -134,10 +136,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserInfo"
+                $ref: "#/components/schemas/SessionUser"
               example:
                 id: 1
                 login: anna
+                role: user
         "401":
           description: Неверный логин или пароль
           content:
@@ -179,12 +182,77 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserInfo"
+                $ref: "#/components/schemas/SessionUser"
               example:
                 id: 1
                 login: anna
+                role: user
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: Список аккаунтов
+      description: Доступно администраторам. Задачи и данные аутентификации не включаются.
+      responses:
+        "200":
+          description: Список аккаунтов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminAccount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+
+  /admin/users/{id}:
+    patch:
+      tags: [Admin]
+      summary: Заблокировать или разблокировать аккаунт
+      description: |
+        Блокировка сохраняется и завершает все сессии аккаунта. После разблокировки
+        нужен новый вход. Задачи сохраняются. Аккаунты администраторов защищены.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [blocked]
+              additionalProperties: false
+              properties:
+                blocked:
+                  type: boolean
+      responses:
+        "204":
+          description: Статус установлен
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Защищённый аккаунт администратора (PROTECTED_ACCOUNT)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
 
   /tasks:
     get:
@@ -823,6 +891,13 @@ components:
         minimum: 1
 
   responses:
+    AdminRequired:
+      description: Требуются права администратора (FORBIDDEN)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
     ValidationError:
       description: Некорректные данные или параметры
       content:
@@ -1029,6 +1104,25 @@ components:
         login:
           type: string
           example: anna
+
+    SessionUser:
+      allOf:
+        - $ref: "#/components/schemas/UserInfo"
+        - type: object
+          required: [role]
+          properties:
+            role:
+              type: string
+              enum: [user, admin]
+
+    AdminAccount:
+      allOf:
+        - $ref: "#/components/schemas/SessionUser"
+        - type: object
+          required: [blocked]
+          properties:
+            blocked:
+              type: boolean
 
     MessageResponse:
       type: object

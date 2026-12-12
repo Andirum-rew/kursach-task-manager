@@ -9,12 +9,11 @@ function setMode(next) {
   const register = mode === 'register';
   $('tab-login').setAttribute('aria-selected', String(!register));
   $('tab-register').setAttribute('aria-selected', String(register));
-  $('auth-title').textContent = register ? 'Новый аккаунт' : 'Вход';
   $('auth-submit').textContent = register ? 'Создать аккаунт' : 'Войти';
   $('auth-password2-row').hidden = !register;
   $('auth-password').autocomplete = register ? 'new-password' : 'current-password';
   $('auth-hint').textContent = register
-    ? 'Пароль должен быть не короче нескольких символов и не совпадать с логином. Точные правила сервер подскажет сам.'
+    ? 'Пароль должен содержать 8–32 символа и не совпадать с логином.'
     : 'Задачи у каждого пользователя свои: другие их не увидят.';
   showError('');
 }

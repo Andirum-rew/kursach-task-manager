@@ -5,20 +5,22 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: task-manager:latest
+    image: velnora:latest
     ports:
       - "8080:8080"
     command: ["serve"]
+    environment:
+      VELNORA_ADMIN_LOGINS: "${VELNORA_ADMIN_LOGINS:-}"
     volumes:
       - task-data:/data
 
   tests:
-    image: task-manager:latest
+    image: velnora:latest
     profiles: ["tools"]
     command: ["tests"]
 
   bench:
-    image: task-manager:latest
+    image: velnora:latest
     profiles: ["tools"]
     command: ["bench"]
     volumes:

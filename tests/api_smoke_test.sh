@@ -66,7 +66,7 @@ PY
 }
 
 start_server() {
-    "$SERVER" --host 127.0.0.1 --port "$PORT" --data "$TMP/data" \
+    VELNORA_ADMIN_LOGINS="${ADMIN_LOGINS:-}" "$SERVER" --host 127.0.0.1 --port "$PORT" --data "$TMP/data" \
         --web "$WEB" --docs "$DOCS" >>"$LOG" 2>&1 &
     SRV_PID=$!
     for _ in $(seq 1 100); do
@@ -470,11 +470,7 @@ ALICE_COUNT=$(jget 'len')
 stop_server
 start_server
 get /api/tasks -b "$CK"
-if [ "$CODE" = '401' ]; then
-    known 'После перезапуска сервера сессия недействительна' 'сессии хранятся в памяти: нужен повторный вход'
-else
-    ok 'Сессия пережила перезапуск'
-fi
+expect_code 'После перезапуска сервера сессия недействительна → 401' 401
 login alice secret123
 expect_code 'Повторный вход после перезапуска → 200' 200
 get /api/tasks -b "$CK"
@@ -499,6 +495,59 @@ if [ "$AFTER" = "$((BEFORE + 20))" ]; then
 else
     bad '20 одновременных созданий' "было $BEFORE, стало $AFTER, ждали $((BEFORE + 20))"
 fi
+
+info '10. Управление аккаунтами'
+get /api/admin/users
+expect_code 'Список аккаунтов без сессии → 401' 401
+get /api/admin/users -b "$CK"
+expect_code 'Обычный пользователь не может получить список → 403' 403
+req PATCH /api/admin/users/2 -b "$CK" -H 'Content-Type: application/json' -d '{"blocked":true}'
+expect_code 'Обычный пользователь не может блокировать → 403' 403
+
+stop_server
+ADMIN_LOGINS=Bob
+start_server
+CK=$TMP/admin.txt
+login bob secret123
+expect_json 'Разрешённый логин получает роль admin' role admin
+get /api/admin/users -b "$CK"
+expect_code 'Администратор получает список → 200' 200
+expect_json 'В списке только публичные данные аккаунта' 0 '{"blocked": false, "id": 1, "login": "alice", "role": "user"}'
+get /api/tasks -b "$CK"
+expect_json 'Администратору недоступны задачи Alice' len 0
+req PATCH /api/admin/users/2 -b "$CK" -H 'Content-Type: application/json' -d '{"blocked":true}'
+expect_code 'Аккаунт администратора защищён → 409' 409
+
+CK_A1=$TMP/alice1.txt
+CK_A2=$TMP/alice2.txt
+CK=$CK_A1
+login alice secret123
+CK=$CK_A2
+login alice secret123
+CK=$TMP/admin.txt
+req PATCH /api/admin/users/1 -b "$CK" -H 'Content-Type: application/json' -d '{"blocked":true}'
+expect_code 'Блокировка → 204' 204
+get /api/auth/me -b "$CK_A1"
+expect_code 'Первая сессия отозвана → 401' 401
+get /api/tasks -b "$CK_A2"
+expect_code 'Вторая сессия отозвана → 401' 401
+stop_server
+start_server
+CK=$TMP/blocked.txt
+login alice secret123
+expect_code 'Блокировка действует после перезапуска → 401' 401
+expect_json 'Для блокировки используется общий ответ входа' error.code INVALID_CREDENTIALS
+CK=$TMP/admin.txt
+login bob secret123
+req PATCH /api/admin/users/1 -b "$CK" -H 'Content-Type: application/json' -d '{"blocked":false}'
+expect_code 'Разблокировка → 204' 204
+get /api/auth/me -b "$CK_A1"
+expect_code 'Разблокировка не восстанавливает старую сессию → 401' 401
+CK=$TMP/alice-fresh.txt
+login alice secret123
+expect_code 'Новый вход после разблокировки → 200' 200
+get /api/tasks -b "$CK"
+expect_json 'После разблокировки задачи на месте' len "$AFTER"
 
 # ---------------------------------------------------------------- итог
 

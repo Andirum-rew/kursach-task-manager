@@ -70,7 +70,7 @@ export function renderTags() {
   }
   $('tag-hint').textContent = counts.length
     ? 'Нажмите на тег, чтобы показать только такие задачи. Нажмите ещё раз, чтобы снять.'
-    : 'Теги появятся, когда вы добавите их к задачам.';
+    : 'Добавьте теги в форме задачи, чтобы фильтровать список.';
 
   const match = $('tag-match');
   match.hidden = selected.length < 2;
@@ -89,8 +89,11 @@ export function initTags() {
 }
 
 // Подсказки для ввода тегов в форме.
-export function fillTagSuggestions() {
+export function fillTagSuggestions(selected, addTag) {
   const list = clear($('tag-suggest'));
   const known = new Set([...LIBRARY.map((item) => item.tag), ...tagCounts().map(([tag]) => tag)]);
-  for (const tag of known) list.append(el('option', { value: tag }));
+  const existing = new Set(selected.map((tag) => tag.toLowerCase()));
+  for (const tag of known) {
+    if (!existing.has(tag.toLowerCase())) list.append(chip(tag, { onClick: () => addTag(tag) }));
+  }
 }

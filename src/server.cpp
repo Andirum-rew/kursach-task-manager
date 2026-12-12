@@ -191,7 +191,24 @@ public:
         if (fs::exists(usersPath)) {
             if (!users_.loadFromFile(usersPath, error)) return false;
         }
-        return true;
+        std::vector<std::string> admins;
+        if (const char* value = std::getenv("VELNORA_ADMIN_LOGINS"); value && *value) {
+            const std::string list(value);
+            for (std::size_t start = 0;;) {
+                const auto end = list.find(',', start);
+                auto login = list.substr(start, end - start);
+                const auto first = login.find_first_not_of(" \t");
+                if (first != std::string::npos) login = login.substr(first, login.find_last_not_of(" \t") - first + 1);
+                if (!validateLogin(login, error)) {
+                    error = "VELNORA_ADMIN_LOGINS: " + error;
+                    return false;
+                }
+                admins.push_back(login);
+                if (end == std::string::npos) break;
+                start = end + 1;
+            }
+        }
+        return users_.configureAdmins(admins, error);
     }
 
     void registerRoutes(httplib::Server& svr) {
@@ -214,6 +231,9 @@ public:
         svr.Post("/api/auth/login", [this](const httplib::Request& r, httplib::Response& s) { handleLogin(r, s); });
         svr.Post("/api/auth/logout", [this](const httplib::Request& r, httplib::Response& s) { handleLogout(r, s); });
         svr.Get("/api/auth/me", [this](const httplib::Request& r, httplib::Response& s) { handleMe(r, s); });
+
+        svr.Get("/api/admin/users", [this](const httplib::Request& r, httplib::Response& s) { handleListUsers(r, s); });
+        svr.Patch(R"(/api/admin/users/(\d+))", [this](const httplib::Request& r, httplib::Response& s) { handleBlockUser(r, s); });
 
         // --- задачи (специальные маршруты раньше маршрутов с id; id принимает только цифры)
         svr.Get("/api/tasks/top", guarded(&App::handleTop));
@@ -376,7 +396,7 @@ private:
         users_.getLogin(userId, storedLogin);
         res.set_header("Set-Cookie", std::string(SESSION_COOKIE) + "=" + token +
                        "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" + std::to_string(SESSION_MAX_AGE));
-        sendJson(res, 200, {{"id", userId}, {"login", storedLogin}});
+        sendJson(res, 200, {{"id", userId}, {"login", storedLogin}, {"role", users_.isAdmin(userId) ? "admin" : "user"}});
     }
 
     void handleLogout(const httplib::Request& req, httplib::Response& res) {
@@ -391,7 +411,48 @@ private:
         if (!authenticate(req, res, userId)) return;
         std::string login;
         users_.getLogin(userId, login);
-        sendJson(res, 200, {{"id", userId}, {"login", login}});
+        sendJson(res, 200, {{"id", userId}, {"login", login}, {"role", users_.isAdmin(userId) ? "admin" : "user"}});
+    }
+
+    bool requireAdmin(const httplib::Request& req, httplib::Response& res) {
+        int userId = 0;
+        if (!authenticate(req, res, userId)) return false;
+        if (users_.isAdmin(userId)) return true;
+        sendError(res, 403, "FORBIDDEN", "Требуются права администратора.");
+        return false;
+    }
+
+    void handleListUsers(const httplib::Request& req, httplib::Response& res) {
+        if (!requireAdmin(req, res)) return;
+        res.set_header("Cache-Control", "no-store");
+        json data = json::array();
+        for (const auto& account : users_.listAccounts()) {
+            data.push_back({{"id", account.id}, {"login", account.login},
+                            {"role", account.admin ? "admin" : "user"}, {"blocked", account.blocked}});
+        }
+        sendJson(res, 200, data);
+    }
+
+    void handleBlockUser(const httplib::Request& req, httplib::Response& res) {
+        if (!requireAdmin(req, res)) return;
+        const int id = pathId(req);
+        const json body = json::parse(req.body, nullptr, false);
+        if (id <= 0 || !body.is_object() || body.size() != 1 || !body.contains("blocked") || !body["blocked"].is_boolean()) {
+            sendValidation(res, "Укажите корректный ID и логическое поле blocked.");
+            return;
+        }
+        std::string error;
+        switch (users_.setBlocked(id, body["blocked"].get<bool>(), usersFile(), error)) {
+        case BlockStatus::Ok: res.status = 204; break;
+        case BlockStatus::NotFound: sendNotFound(res, "Пользователь не найден."); break;
+        case BlockStatus::Protected:
+            sendError(res, 409, "PROTECTED_ACCOUNT", "Статус администратора нельзя изменить.");
+            break;
+        case BlockStatus::SaveFailed:
+            std::cerr << "[error] saveUsers: " << error << "\n";
+            sendInternal(res);
+            break;
+        }
     }
 
     // ============================================================ задачи: CRUD

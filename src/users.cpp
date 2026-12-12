@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -203,6 +204,12 @@ AuthStatus UserStore::login(const std::string& login, const std::string& passwor
 
     std::lock_guard<std::mutex> lock(mutex_);
 
+    // Recheck under the session lock: a block may have landed during hashing.
+    const auto account = std::find_if(users_.begin(), users_.end(), [&](const User& user) {
+        return user.id == found.id && user.passwordHash == found.passwordHash;
+    });
+    if (account == users_.end() || account->blocked) return AuthStatus::InvalidCredentials;
+
     const long long current = now();
     removeExpiredSessions(current);
 
@@ -236,6 +243,62 @@ void UserStore::logout(const std::string& token) {
     sessions_.erase(token);
 }
 
+bool UserStore::configureAdmins(const std::vector<std::string>& logins, std::string& error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<int> ids;
+    for (const auto& login : logins) {
+        const auto it = std::find_if(users_.begin(), users_.end(), [&](const User& user) {
+            return equalsNoCase(user.login, login);
+        });
+        if (it == users_.end() || it->blocked) {
+            error = "VELNORA_ADMIN_LOGINS: нужен существующий незаблокированный аккаунт: " + login;
+            return false;
+        }
+        ids.push_back(it->id);
+    }
+    adminIds_ = std::move(ids);
+    return true;
+}
+
+bool UserStore::isAdmin(int userId) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return std::find(adminIds_.begin(), adminIds_.end(), userId) != adminIds_.end();
+}
+
+std::vector<AccountInfo> UserStore::listAccounts() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<AccountInfo> accounts;
+    for (const auto& user : users_) {
+        const bool admin = std::find(adminIds_.begin(), adminIds_.end(), user.id) != adminIds_.end();
+        accounts.push_back({user.id, user.login, admin, user.blocked});
+    }
+    return accounts;
+}
+
+BlockStatus UserStore::setBlocked(int userId, bool blocked, const std::string& path, std::string& error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (std::find(adminIds_.begin(), adminIds_.end(), userId) != adminIds_.end()) {
+        return BlockStatus::Protected;
+    }
+    for (auto& user : users_) {
+        if (user.id != userId) continue;
+        if (user.blocked == blocked) return BlockStatus::Ok;
+        user.blocked = blocked;
+        if (!saveLocked(path, error)) {
+            user.blocked = !blocked;
+            return BlockStatus::SaveFailed;
+        }
+        if (blocked) {
+            for (auto it = sessions_.begin(); it != sessions_.end();) {
+                if (it->second.userId == userId) it = sessions_.erase(it);
+                else ++it;
+            }
+        }
+        return BlockStatus::Ok;
+    }
+    return BlockStatus::NotFound;
+}
+
 bool UserStore::getLogin(int userId, std::string& login) const {
     std::lock_guard<std::mutex> lock(mutex_);
 
@@ -265,20 +328,21 @@ std::size_t UserStore::sessionCount() {
 // --------------------------------------------------
 
 bool UserStore::saveToFile(const std::string& path, std::string& error) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return saveLocked(path, error);
+}
+
+bool UserStore::saveLocked(const std::string& path, std::string& error) const {
     json data = json::array();
-
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-
-        for (const User& user : users_) {
-            data.push_back({
-                {"id", user.id},
-                {"login", user.login},
-                {"salt", user.salt},
-                {"hash", user.passwordHash},
-                {"iterations", user.iterations}
-            });
-        }
+    for (const User& user : users_) {
+        data.push_back({
+            {"id", user.id},
+            {"login", user.login},
+            {"salt", user.salt},
+            {"hash", user.passwordHash},
+            {"iterations", user.iterations},
+            {"blocked", user.blocked}
+        });
     }
 
     const std::string temporary = path + ".tmp";
@@ -293,7 +357,9 @@ bool UserStore::saveToFile(const std::string& path, std::string& error) const {
 
         file << data.dump(4);
 
+        file.close();
         if (!file.good()) {
+            std::remove(temporary.c_str());
             error = "Ошибка при записи файла пользователей.";
             return false;
         }
@@ -360,6 +426,7 @@ bool UserStore::loadFromFile(const std::string& path, std::string& error) {
             user.salt = item["salt"].get<std::string>();
             user.passwordHash = item["hash"].get<std::string>();
             user.iterations = static_cast<int>(iterationsValue);
+            user.blocked = item.value("blocked", false);
 
             std::string loginError;
 
@@ -398,6 +465,7 @@ bool UserStore::loadFromFile(const std::string& path, std::string& error) {
     users_ = std::move(loaded);
     nextId_ = maxId + 1;
     sessions_.clear();
+    adminIds_.clear();
 
     error.clear();
     return true;

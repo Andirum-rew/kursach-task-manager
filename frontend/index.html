@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Task Manager</title>
+<title>Velnora</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='8' fill='%236a3dd1'/%3E%3Cpath d='M9 16.5l5 5 9-11' fill='none' stroke='%23ffe27a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,11 +40,11 @@
   </div>
 
   <section class="auth-panel" aria-labelledby="auth-title">
-    <p class="brand brand--big">Task Manager</p>
-    <h1 id="auth-title" class="auth-title">Вход</h1>
+    <p class="brand brand--big">Velnora</p>
+    <h1 id="auth-title" class="auth-title">Личный планировщик</h1>
     <div class="seg" role="tablist" aria-label="Вход или регистрация">
-      <button type="button" role="tab" id="tab-login" aria-selected="true">Войти</button>
-      <button type="button" role="tab" id="tab-register" aria-selected="false">Создать аккаунт</button>
+      <button type="button" role="tab" id="tab-login" aria-selected="true">Вход</button>
+      <button type="button" role="tab" id="tab-register" aria-selected="false">Регистрация</button>
     </div>
     <form id="auth-form" class="form" novalidate>
       <label class="field">
@@ -69,12 +69,13 @@
 <!-- ===== Само приложение ===== -->
 <div class="app" id="app" hidden>
   <aside class="rail">
-    <p class="brand">Task Manager</p>
+    <p class="brand">Velnora</p>
     <nav class="nav" aria-label="Разделы">
       <button type="button" class="nav-item" data-view="tasks" aria-current="page">Задачи</button>
       <button type="button" class="nav-item" data-view="deps">Порядок</button>
       <button type="button" class="nav-item" data-view="stats">Статистика</button>
       <button type="button" class="nav-item" data-view="import">Импорт</button>
+      <button type="button" class="nav-item" id="admin-nav" data-view="admin" hidden>Пользователи</button>
     </nav>
     <div class="rail-user">
       <span class="rail-login" id="user-login"></span>
@@ -160,7 +161,7 @@
         </div>
 
         <aside class="tags-side" aria-labelledby="tags-title">
-          <h2 id="tags-title" class="side-title">Теги</h2>
+          <h2 id="tags-title" class="side-title">Фильтр по тегам</h2>
           <div class="seg seg--small" id="tag-match" role="group" aria-label="Как сочетать выбранные теги" hidden>
             <button type="button" data-match="all" aria-pressed="true">Все сразу</button>
             <button type="button" data-match="any" aria-pressed="false">Любой из</button>
@@ -232,6 +233,12 @@
     </section>
 
     <!-- Импорт -->
+    <section class="view" id="view-admin" aria-labelledby="title-admin" hidden>
+      <h1 id="title-admin" tabindex="-1">Пользователи</h1>
+      <p id="admin-status" role="status"></p>
+      <ul id="admin-users"></ul>
+    </section>
+
     <section class="view" id="view-import" aria-labelledby="title-import" hidden>
       <header class="view-head">
         <h1 id="title-import" class="view-title" tabindex="-1">Импорт задач</h1>
@@ -287,11 +294,11 @@
     <div class="field">
       <label for="t-tag-input">Теги</label>
       <div class="chip-input" id="t-chips">
-        <input id="t-tag-input" type="text" list="tag-suggest" autocomplete="off" placeholder="Введите тег и нажмите Enter">
+        <input id="t-tag-input" type="text" autocomplete="off" placeholder="Введите свой тег и нажмите Enter">
       </div>
-      <datalist id="tag-suggest"></datalist>
+      <div class="cloud" id="tag-suggest" role="group" aria-label="Готовые теги"></div>
       <small class="field-error" id="t-tags-err" hidden></small>
-      <small class="side-note">«Книги» и «книги» сервер считает разными тегами, поэтому берите готовые из подсказки.</small>
+      <small class="side-note">Выберите готовый тег или введите свой. Регистр букв не важен.</small>
     </div>
     <p class="form-error" id="t-error" role="alert" hidden></p>
     <div class="dialog-actions">

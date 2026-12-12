@@ -2,7 +2,7 @@
 // Пользователи и вход в систему (без HTTP): регистрация, вход по логину и паролю,
 // сессии по случайному токену, сохранение пользователей в JSON-файл.
 //
-// Ролей нет: все пользователи равноправны, и у каждого свои задачи.
+// У каждого пользователя свои задачи, включая администраторов.
 //
 // Соответствие статусов HTTP-кодам (для сервера):
 //   Ok                  -> 200 / 201
@@ -34,6 +34,7 @@ struct User {
     std::string login;
     std::string salt;          // hex, 16 байт
     std::string passwordHash;  // hex, PBKDF2-HMAC-SHA256, 32 байта
+    bool blocked = false;
     int iterations = 0;        // число итераций, с которым посчитан хеш
 };
 
@@ -42,6 +43,15 @@ bool validateLogin(const std::string& login, std::string& error);
 
 // Требования к паролю: 8–32 символа, без управляющих символов.
 bool validatePassword(const std::string& password, std::string& error);
+
+struct AccountInfo {
+    int id;
+    std::string login;
+    bool admin;
+    bool blocked;
+};
+
+enum class BlockStatus { Ok, NotFound, Protected, SaveFailed };
 
 class UserStore {
 public:
@@ -68,6 +78,12 @@ public:
     // Выход: токен перестаёт действовать (неизвестный токен игнорируется).
     void logout(const std::string& token);
 
+    // Configure once after loading users and before accepting requests.
+    bool configureAdmins(const std::vector<std::string>& logins, std::string& error);
+    bool isAdmin(int userId) const;
+    std::vector<AccountInfo> listAccounts() const;
+    BlockStatus setBlocked(int userId, bool blocked, const std::string& path, std::string& error);
+
     bool getLogin(int userId, std::string& login) const;
     std::size_t userCount() const;
     std::size_t sessionCount();
@@ -87,10 +103,12 @@ private:
     long long now() const;
     std::string hashPassword(const std::string& password, const std::string& saltHex,
                              int iterations) const;
+    bool saveLocked(const std::string& path, std::string& error) const;
     void removeExpiredSessions(long long currentTime);
 
     mutable std::mutex mutex_;
     std::vector<User> users_;
+    std::vector<int> adminIds_;
     std::map<std::string, Session> sessions_;
     int nextId_ = 1;
     int iterations_;

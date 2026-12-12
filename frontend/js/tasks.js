@@ -154,6 +154,12 @@ function renderChips() {
     node.append(el('button', { type: 'button', 'aria-label': `Убрать тег ${tag}`, onclick: () => { formTags.splice(index, 1); renderChips(); input.focus(); } }, '×'));
     box.insertBefore(node, input);
   });
+  fillTagSuggestions(formTags, (tag) => {
+    formTags.push(tag);
+    showFieldError('t-tags-err', '');
+    renderChips();
+    input.focus();
+  });
 }
 
 // Добавляет введённый текст как тег. Возвращает false, если он не подошёл.
@@ -183,7 +189,6 @@ export function openDialog(task = null) {
   $('t-tag-input').value = '';
   for (const id of ['t-name-err', 't-deadline-err', 't-tags-err']) showFieldError(id, '');
   $('t-error').hidden = true;
-  fillTagSuggestions();
   renderChips();
   dialog().showModal();
   $('t-name').focus();

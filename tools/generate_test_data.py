@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Генератор тестовых данных Task Manager-Library (Role V).
+Генератор тестовых данных Velnora (Role V).
 
 Запуск из корня репозитория:
     python tools/generate_test_data.py            # малые наборы + файлы с ошибками
