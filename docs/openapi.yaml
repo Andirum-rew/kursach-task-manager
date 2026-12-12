@@ -13,7 +13,7 @@ info:
     - Все маршруты, кроме регистрации, входа и выхода, требуют входа в систему. Без входа сервер
       отвечает `401 Unauthorized`, а интерфейс перенаправляет пользователя на страницу входа.
     - Вход выдаёт cookie `session` (`HttpOnly`, `SameSite=Strict`). Браузер отправляет её сам.
-    - Ролей нет: каждый пользователь видит и меняет только свои задачи и зависимости.
+    - Владелец и администраторы могут назначать администраторов. Задачи и зависимости доступны только их автору.
     - `priority = 1` — наивысший приоритет, `priority = 5` — наименьший.
     - Все ошибки возвращаются в одном формате (`ErrorResponse`).
     - ID задачи выдаёт сервер.
@@ -185,6 +185,53 @@ paths:
                 login: anna
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /admin/users:
+    get:
+      tags: [Auth]
+      summary: Список пользователей и их ролей
+      responses:
+        "200":
+          description: Список пользователей без данных для входа
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UserInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Требуются права администратора
+
+  /admin/users/{id}/admin:
+    put:
+      tags: [Auth]
+      summary: Назначить пользователя администратором
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "204":
+          description: Права администратора выданы или уже были
+        "400":
+          description: Некорректный ID пользователя
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Требуются права администратора
+        "404":
+          description: Пользователь не найден
+        "409":
+          description: Роль владельца нельзя изменить
 
   /tasks:
     get:
@@ -1029,6 +1076,11 @@ components:
         login:
           type: string
           example: anna
+
+        role:
+          type: string
+          enum: [owner, admin, user]
+          description: Возвращается при входе, проверке сессии и получении списка пользователей.
 
     MessageResponse:
       type: object

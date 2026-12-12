@@ -265,7 +265,9 @@ body,
   font-family: var(--font-soft);
   color: var(--accent); letter-spacing: -0.01em;
 }
-.view-actions { display: flex; align-items: center; gap: 14px; }
+.view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+#account-form .dialog-actions { flex-wrap: wrap; }
+#admin-users { max-height: 45vh; overflow-y: auto; padding-left: 0; }
 .view-count { font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
 
 /* ---------- сводка ---------- */
@@ -546,6 +548,7 @@ input.is-invalid, select.is-invalid { border-color: var(--danger); }
 <script defer src="js/page/tasks.js"></script>
 <script defer src="js/page/statistics.js"></script>
 <script defer src="js/page/app.js"></script>
+<script defer src="js/page/admin.js"></script>
 </head>
 
 <body>
@@ -625,6 +628,8 @@ input.is-invalid, select.is-invalid { border-color: var(--danger); }
         <h1 class="view-title" id="view-tasks-title" tabindex="-1">Задачи</h1>
         <div class="view-actions">
           <span class="view-count" id="tasks-count" aria-live="polite">0 задач</span>
+          <button type="button" class="ghost" id="account-open" hidden>Войти</button>
+          <button type="button" class="ghost" id="admin-open" hidden>Админ-панель</button>
           <button type="button" class="primary" id="open-add">
             <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             <span>Добавить</span>
@@ -721,6 +726,39 @@ input.is-invalid, select.is-invalid { border-color: var(--danger); }
       <span>Статистика</span>
     </button>
   </nav>
+
+  <dialog id="account-dialog" class="task-dialog" aria-labelledby="account-title">
+    <form id="account-form" class="dialog-form">
+      <h2 class="dialog-title" id="account-title">Аккаунт</h2>
+      <p id="account-status" role="status"></p>
+      <div class="field" id="account-login-field">
+        <label for="account-login">Логин</label>
+        <input id="account-login" name="login" autocomplete="username" required maxlength="32">
+      </div>
+      <div class="field" id="account-password-field">
+        <label for="account-password">Пароль</label>
+        <input id="account-password" name="password" type="password" autocomplete="current-password" required maxlength="32">
+      </div>
+      <div class="dialog-actions od-cluster">
+        <button type="button" class="ghost" id="account-close">Закрыть</button>
+        <button type="submit" class="primary" id="account-sign-in">Войти</button>
+        <button type="submit" class="ghost" id="account-register">Зарегистрироваться</button>
+        <button type="button" class="ghost" id="account-sign-out" hidden>Выйти</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="admin-dialog" class="task-dialog" aria-labelledby="admin-title">
+    <div class="dialog-form">
+      <h2 class="dialog-title" id="admin-title">Админ-панель</h2>
+      <p>Назначенный администратор сможет назначать других администраторов.</p>
+      <p id="admin-status" role="status"></p>
+      <ul id="admin-users" class="od-stack" aria-label="Пользователи"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" id="admin-close">Закрыть</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Диалог создания / редактирования задачи -->
   <dialog id="task-dialog" class="task-dialog" aria-labelledby="dialog-title">

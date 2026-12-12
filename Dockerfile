@@ -7,6 +7,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential \
         cmake \
+        libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
@@ -22,6 +23,9 @@ RUN ctest --test-dir build --output-on-failure
 # ---------- Этап 2: запуск ----------
 # Тот же базовый образ, что и при сборке: бинарники собраны с его версиями glibc и libstdc++.
 FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

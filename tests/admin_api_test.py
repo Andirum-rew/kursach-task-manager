@@ -1,0 +1,109 @@
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+class AdminApiTest(unittest.TestCase):
+    def setUp(self):
+        data = tempfile.TemporaryDirectory()
+        self.addCleanup(data.cleanup)
+        self.data = data.name
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            self.port = listener.getsockname()[1]
+        self.server = None
+        self.addCleanup(self.stop)
+
+    def stop(self):
+        if self.server is not None:
+            self.server.terminate()
+            self.server.wait(timeout=10)
+            self.server = None
+
+    def start(self, owner=''):
+        self.stop()
+        self.server = subprocess.Popen([
+            SERVER, '--host', '127.0.0.1', '--port', str(self.port), '--data', self.data,
+        ], env={**os.environ, 'TASK_MANAGER_OWNER_LOGIN': owner})
+        for _ in range(100):
+            if self.server.poll() is not None:
+                self.fail('Server exited at startup')
+            try:
+                self.call('GET', '/auth/me', 401)
+                return
+            except OSError:
+                time.sleep(0.05)
+        self.fail('Server did not start')
+
+    def call(self, method, path, expected, cookie='', body=None):
+        request = Request(f'http://127.0.0.1:{self.port}/api{path}', method=method,
+                          headers={'Cookie': cookie, 'Content-Type': 'application/json'},
+                          data=None if body is None else json.dumps(body).encode())
+        try:
+            response = urlopen(request, timeout=2)
+        except HTTPError as error:
+            response = error
+        with response:
+            self.assertEqual(response.code, expected, path)
+            data = response.read()
+            return json.loads(data) if data else None, response.headers.get('Set-Cookie', '').split(';')[0]
+
+    def register(self, login):
+        body = {'login': login, 'password': 'test-password', 'role': 'owner'}
+        return self.call('POST', '/auth/register', 201, body=body)[0]['id']
+
+    def login(self, login, role):
+        user, cookie = self.call('POST', '/auth/login', 200, body={'login': login, 'password': 'test-password'})
+        self.assertEqual(user['role'], role)
+        return cookie
+
+    def test_owner_and_admin_can_delegate(self):
+        self.start()
+        owner_id = self.register('Owner')
+        first_id = self.register('First')
+        second_id = self.register('Second')
+        self.login('Owner', 'user')
+        self.start('owner')
+        owner = self.login('Owner', 'owner')
+        first = self.login('First', 'user')
+        second = self.login('Second', 'user')
+        first_path = f'/admin/users/{first_id}/admin'
+        second_path = f'/admin/users/{second_id}/admin'
+        self.call('GET', '/admin/users', 401)
+        self.call('PUT', first_path, 401)
+        self.call('GET', '/admin/users', 403, first)
+        self.call('PUT', second_path, 403, first)
+        self.call('PUT', first_path, 204, owner)
+        self.call('PUT', first_path, 204, owner)
+        self.assertEqual(self.call('GET', '/auth/me', 200, first)[0]['role'], 'admin')
+        self.call('PUT', second_path, 204, first)
+        task = self.call('POST', '/tasks', 201, owner, {
+            'name': 'Private owner task', 'priority': 1, 'deadline': '2030-01-01',
+        })[0]
+        self.call('GET', f'/tasks/{task["id"]}', 404, first)
+        self.call('PUT', f'/admin/users/{owner_id}/admin', 409, first)
+        self.call('PUT', '/admin/users/999/admin', 404, first)
+        third_id = self.register('Third')
+        self.call('PUT', f'/admin/users/{third_id}/admin', 204, second)
+        accounts = self.call('GET', '/admin/users', 200, second)[0]['users']
+        self.assertEqual({account['login']: account['role'] for account in accounts},
+                         {'Owner': 'owner', 'First': 'admin', 'Second': 'admin', 'Third': 'admin'})
+        for account in accounts:
+            self.assertEqual(set(account), {'id', 'login', 'role'})
+        self.start('Owner')
+        self.login('First', 'admin')
+        self.login('Second', 'admin')
+        self.login('Third', 'admin')
+
+
+if __name__ == '__main__':
+    SERVER = str(Path(sys.argv.pop(1)).resolve())
+    unittest.main()

@@ -187,9 +187,21 @@ public:
             error = "Не удалось создать папку данных: " + cfg_.dataDir;
             return false;
         }
-        const std::string usersPath = usersFile();
-        if (fs::exists(usersPath)) {
-            if (!users_.loadFromFile(usersPath, error)) return false;
+        if (fs::exists(usersFile())) {
+            if (!users_.loadFromDatabase(usersFile(), error)) return false;
+        } else {
+            const auto legacy = (fs::path(cfg_.dataDir) / "users.json").string();
+            if (fs::exists(legacy) && !users_.loadFromFile(legacy, error)) return false;
+            if (!users_.saveToDatabase(usersFile(), error)) return false;
+        }
+        if (!users_.initializeAdminTable(usersFile(), error)) return false;
+        const char* ownerLogin = std::getenv("TASK_MANAGER_OWNER_LOGIN");
+        if (ownerLogin && *ownerLogin) {
+            ownerId_ = users_.findUserId(ownerLogin);
+            if (ownerId_ == 0) {
+                error = "Аккаунт из TASK_MANAGER_OWNER_LOGIN не найден. Сначала зарегистрируйте владельца.";
+                return false;
+            }
         }
         return true;
     }
@@ -214,6 +226,8 @@ public:
         svr.Post("/api/auth/login", [this](const httplib::Request& r, httplib::Response& s) { handleLogin(r, s); });
         svr.Post("/api/auth/logout", [this](const httplib::Request& r, httplib::Response& s) { handleLogout(r, s); });
         svr.Get("/api/auth/me", [this](const httplib::Request& r, httplib::Response& s) { handleMe(r, s); });
+        svr.Get("/api/admin/users", [this](const httplib::Request& r, httplib::Response& s) { handleAdminList(r, s); });
+        svr.Put(R"(/api/admin/users/(\d+)/admin)", [this](const httplib::Request& r, httplib::Response& s) { handleGrantAdmin(r, s); });
 
         // --- задачи (специальные маршруты раньше маршрутов с id; id принимает только цифры)
         svr.Get("/api/tasks/top", guarded(&App::handleTop));
@@ -241,13 +255,15 @@ public:
 private:
     Config cfg_;
     UserStore users_;
+    int ownerId_ = 0;
+    std::mutex registrationMutex_;
     std::mutex workspacesMutex_;
     std::map<int, std::shared_ptr<UserWorkspace>> workspaces_;
     std::atomic<unsigned> importCounter_{0};
 
     using Handler = void (App::*)(const httplib::Request&, httplib::Response&, int userId, UserWorkspace& ws);
 
-    std::string usersFile() const { return (fs::path(cfg_.dataDir) / "users.json").string(); }
+    std::string usersFile() const { return (fs::path(cfg_.dataDir) / "users.sqlite3").string(); }
 
     // Обёртка: проверка сессии (401), загрузка данных пользователя, блокировка его данных.
     std::function<void(const httplib::Request&, httplib::Response&)> guarded(Handler handler) {
@@ -345,13 +361,14 @@ private:
         }
         int userId = 0;
         std::string message;
+        std::lock_guard<std::mutex> lock(registrationMutex_);
         AuthStatus st = users_.registerUser(login, password, userId, message);
         if (st == AuthStatus::InvalidInput) { sendValidation(res, message); return; }
         if (st == AuthStatus::LoginTaken) { sendError(res, 409, "LOGIN_TAKEN", message); return; }
         if (st != AuthStatus::Ok) { sendInternal(res); return; }
 
         std::string error;
-        if (!users_.saveToFile(usersFile(), error)) {
+        if (!users_.saveToDatabase(usersFile(), error)) {
             std::cerr << "[error] saveUsers: " << error << "\n";
             sendInternal(res);
             return;
@@ -376,7 +393,7 @@ private:
         users_.getLogin(userId, storedLogin);
         res.set_header("Set-Cookie", std::string(SESSION_COOKIE) + "=" + token +
                        "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" + std::to_string(SESSION_MAX_AGE));
-        sendJson(res, 200, {{"id", userId}, {"login", storedLogin}});
+        sendJson(res, 200, {{"id", userId}, {"login", storedLogin}, {"role", roleFor(userId)}});
     }
 
     void handleLogout(const httplib::Request& req, httplib::Response& res) {
@@ -391,7 +408,45 @@ private:
         if (!authenticate(req, res, userId)) return;
         std::string login;
         users_.getLogin(userId, login);
-        sendJson(res, 200, {{"id", userId}, {"login", login}});
+        sendJson(res, 200, {{"id", userId}, {"login", login}, {"role", roleFor(userId)}});
+    }
+
+    const char* roleFor(int userId) const {
+        if (userId == ownerId_) return "owner";
+        return users_.isAdmin(usersFile(), userId) ? "admin" : "user";
+    }
+
+    bool authorizeAdmin(const httplib::Request& req, httplib::Response& res) {
+        int userId = 0;
+        if (!authenticate(req, res, userId)) return false;
+        if (userId == ownerId_ || users_.isAdmin(usersFile(), userId)) return true;
+        sendError(res, 403, "FORBIDDEN", "Требуются права администратора.");
+        return false;
+    }
+
+    void handleAdminList(const httplib::Request& req, httplib::Response& res) {
+        if (!authorizeAdmin(req, res)) return;
+        auto accounts = json::array();
+        for (const auto& account : users_.listAccounts(usersFile())) {
+            accounts.push_back({{"id", account.id}, {"login", account.login},
+                                {"role", account.id == ownerId_ ? "owner" : account.admin ? "admin" : "user"}});
+        }
+        sendJson(res, 200, {{"users", accounts}});
+    }
+
+    void handleGrantAdmin(const httplib::Request& req, httplib::Response& res) {
+        if (!authorizeAdmin(req, res)) return;
+        const int id = pathId(req);
+        if (id == 0) { sendValidation(res, "Некорректный ID пользователя."); return; }
+        if (id == ownerId_) {
+            sendError(res, 409, "OWNER_ROLE", "Роль владельца изменить нельзя.");
+            return;
+        }
+        if (!users_.grantAdmin(usersFile(), id)) {
+            sendNotFound(res, "Пользователь не найден.");
+            return;
+        }
+        res.status = 204;
     }
 
     // ============================================================ задачи: CRUD

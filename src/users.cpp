@@ -4,6 +4,10 @@
 #include "text_utils.h"
 
 #include <nlohmann/json.hpp>
+#include <sqlite3.h>
+#include <memory>
+#include <sstream>
+#include <stdexcept>
 
 #include <chrono>
 #include <cstdio>
@@ -264,6 +268,140 @@ std::size_t UserStore::sessionCount() {
 // Сохранение и загрузка
 // --------------------------------------------------
 
+namespace {
+using Database = std::unique_ptr<sqlite3, decltype(&sqlite3_close)>;
+using Statement = std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>;
+
+void sqlCheck(sqlite3* db, int result, int expected = SQLITE_OK) {
+    if (result != expected) throw std::runtime_error(sqlite3_errmsg(db));
+}
+
+Database openUsersDb(const std::string& path, int flags) {
+    sqlite3* raw = nullptr;
+    const int rc = sqlite3_open_v2(path.c_str(), &raw, flags, nullptr);
+    Database db(raw, sqlite3_close);
+    if (!db) throw std::runtime_error("Cannot allocate SQLite connection");
+    sqlCheck(db.get(), rc);
+    sqlite3_busy_timeout(db.get(), 5000);
+    return db;
+}
+
+Statement prepare(sqlite3* db, const char* sql) {
+    sqlite3_stmt* raw = nullptr;
+    const int rc = sqlite3_prepare_v2(db, sql, -1, &raw, nullptr);
+    Statement stmt(raw, sqlite3_finalize);
+    sqlCheck(db, rc);
+    return stmt;
+}
+}
+
+int UserStore::findUserId(const std::string& login) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& user : users_) {
+        if (equalsNoCase(user.login, login)) return user.id;
+    }
+    return 0;
+}
+
+bool UserStore::initializeAdminTable(const std::string& path, std::string& error) const {
+    try {
+        auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+        sqlCheck(db.get(), sqlite3_exec(db.get(),
+            "CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY)", nullptr, nullptr, nullptr));
+        return true;
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+}
+
+bool UserStore::isAdmin(const std::string& path, int userId) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT 1 FROM admins WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, userId));
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_ROW) return true;
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return false;
+}
+
+bool UserStore::grantAdmin(const std::string& path, int userId) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    auto stmt = prepare(db.get(), "INSERT OR IGNORE INTO admins SELECT id FROM users WHERE id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, userId));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+    if (sqlite3_changes(db.get()) != 0) return true;
+    return isAdmin(path, userId);
+}
+
+std::vector<UserStore::Account> UserStore::listAccounts(const std::string& path) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT id, login, admins.user_id IS NOT NULL FROM users LEFT JOIN admins ON admins.user_id = users.id ORDER BY login");
+    std::vector<Account> accounts;
+    int rc;
+    while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+        accounts.push_back({sqlite3_column_int(stmt.get(), 0),
+                            reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 1)),
+                            sqlite3_column_int(stmt.get(), 2) != 0});
+    }
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return accounts;
+}
+
+bool UserStore::saveToDatabase(const std::string& path, std::string& error) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    try {
+        auto db = openUsersDb(path, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
+        auto exec = [&](const char* sql) { sqlCheck(db.get(), sqlite3_exec(db.get(), sql, nullptr, nullptr, nullptr)); };
+        exec("BEGIN IMMEDIATE");
+        exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, login TEXT NOT NULL COLLATE NOCASE UNIQUE, salt TEXT NOT NULL, hash TEXT NOT NULL, iterations INTEGER NOT NULL)");
+        exec("DELETE FROM users");
+        auto stmt = prepare(db.get(), "INSERT INTO users VALUES (?, ?, ?, ?, ?)");
+        for (const User& user : users_) {
+            auto text = [&](int column, const std::string& value) {
+                sqlCheck(db.get(), sqlite3_bind_text(stmt.get(), column, value.c_str(), -1, SQLITE_TRANSIENT));
+            };
+            sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, user.id));
+            text(2, user.login);
+            text(3, user.salt);
+            text(4, user.passwordHash);
+            sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 5, user.iterations));
+            sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+            sqlCheck(db.get(), sqlite3_reset(stmt.get()));
+        }
+        exec("COMMIT");
+        error.clear();
+        return true;
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+}
+
+bool UserStore::loadFromDatabase(const std::string& path, std::string& error) {
+    try {
+        auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+        auto stmt = prepare(db.get(), "SELECT id, login, salt, hash, iterations FROM users ORDER BY id");
+        json data = json::array();
+        int rc;
+        while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+            auto text = [&](int column) -> std::string {
+                const auto* value = sqlite3_column_text(stmt.get(), column);
+                if (!value) throw std::runtime_error("NULL in users table");
+                return {reinterpret_cast<const char*>(value), static_cast<std::size_t>(sqlite3_column_bytes(stmt.get(), column))};
+            };
+            data.push_back({{"id", sqlite3_column_int64(stmt.get(), 0)}, {"login", text(1)},
+                            {"salt", text(2)}, {"hash", text(3)}, {"iterations", sqlite3_column_int64(stmt.get(), 4)}});
+        }
+        sqlCheck(db.get(), rc, SQLITE_DONE);
+        std::istringstream input(data.dump());
+        return loadRecords(input, error);
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+}
+
 bool UserStore::saveToFile(const std::string& path, std::string& error) const {
     json data = json::array();
 
@@ -320,6 +458,10 @@ bool UserStore::loadFromFile(const std::string& path, std::string& error) {
         return false;
     }
 
+    return loadRecords(file, error);
+}
+
+bool UserStore::loadRecords(std::istream& file, std::string& error) {
     std::vector<User> loaded;
     int maxId = 0;
 
@@ -349,7 +491,7 @@ bool UserStore::loadFromFile(const std::string& path, std::string& error) {
             const long long idValue = item["id"].get<long long>();
             const long long iterationsValue = item["iterations"].get<long long>();
 
-            if (idValue <= 0 || idValue > 2147483647LL ||
+            if (idValue <= 0 || idValue >= 2147483647LL ||
                 iterationsValue < 1 || iterationsValue > 2147483647LL) {
                 error = "Некорректные данные пользователя в файле.";
                 return false;

@@ -1,8 +1,7 @@
 #pragma once
 // Пользователи и вход в систему (без HTTP): регистрация, вход по логину и паролю,
-// сессии по случайному токену, сохранение пользователей в JSON-файл.
-//
-// Ролей нет: все пользователи равноправны, и у каждого свои задачи.
+// сессии по случайному токену, сохранение пользователей в SQLite.
+// Права администратора не дают доступа к чужим задачам.
 //
 // Соответствие статусов HTTP-кодам (для сервера):
 //   Ok                  -> 200 / 201
@@ -13,6 +12,7 @@
 #include <cstddef>
 #include <functional>
 #include <map>
+#include <iosfwd>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -78,7 +78,22 @@ public:
     bool saveToFile(const std::string& path, std::string& error) const;
     bool loadFromFile(const std::string& path, std::string& error);
 
+    bool saveToDatabase(const std::string& path, std::string& error) const;
+    bool loadFromDatabase(const std::string& path, std::string& error);
+
+    int findUserId(const std::string& login) const;
+    bool initializeAdminTable(const std::string& path, std::string& error) const;
+    bool isAdmin(const std::string& path, int userId) const;
+    bool grantAdmin(const std::string& path, int userId) const;
+    struct Account {
+        int id;
+        std::string login;
+        bool admin;
+    };
+    std::vector<Account> listAccounts(const std::string& path) const;
+
 private:
+    bool loadRecords(std::istream& input, std::string& error);
     struct Session {
         int userId;
         long long expiresAt;

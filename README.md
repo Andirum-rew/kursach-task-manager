@@ -442,8 +442,16 @@ cmake --build build --target task_server
 
 - API: `http://localhost:8080/api`; документация Swagger: `http://localhost:8080/docs/swagger.html`.
 - Сначала `POST /api/auth/register`, затем `POST /api/auth/login`: сервер выдаёт cookie `session` (HttpOnly, SameSite=Strict). Без неё все остальные маршруты отвечают `401`.
-- Данные каждого пользователя лежат отдельно: `<data>/users/<id>/tasks.json` и `dependencies.json`; пользователи в `<data>/users.json`.
+- Данные каждого пользователя лежат отдельно: `<data>/users/<id>/tasks.json` и `dependencies.json`. Учётные записи и назначения администраторов хранятся в `<data>/users.sqlite3`; старый `users.json` импортируется при первом запуске без базы.
 - Docker: `docker compose up --build` (интерфейс и API на порту 8080, данные в томе `task-data`); тесты: `docker compose run --rm tests`.
+
+### Админ-панель
+
+1. Если аккаунта владельца ещё нет, запустите сервер без `TASK_MANAGER_OWNER_LOGIN`, откройте `http://localhost:8080` и зарегистрируйте его через кнопку **Войти**. На время первичной настройки ограничьте доступ к серверу локальной машиной.
+2. Задайте `TASK_MANAGER_OWNER_LOGIN` с логином этого аккаунта и перезапустите сервер с той же базой. В PowerShell: `$env:TASK_MANAGER_OWNER_LOGIN = 'my_login'`. Для Docker Compose можно добавить `TASK_MANAGER_OWNER_LOGIN=my_login` в `.env` и выполнить `docker compose up -d --build`. Если указанный аккаунт не существует, сервер не запустится.
+3. Войдите владельцем, откройте **Админ-панель** и нажмите **Назначить администратором** рядом с нужным пользователем. Назначенный администратор увидит панель после обновления страницы и сможет назначать других. Чужие задачи останутся недоступны, роль владельца через панель не меняется.
+
+Проверка делегирования на тестовом сервере: `python tests/admin_api_test.py <путь-к-task_server>`.
 
 ## 12. Лицензии и сторонние библиотеки
 
