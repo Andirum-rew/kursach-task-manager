@@ -111,10 +111,14 @@ class AdminApiTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/support', 200, helper)[0]['tickets'], [])
         ticket_id = self.call('GET', '/support', 200, customer)[0]['tickets'][0]['id']
         self.call('PUT', f'/support/{ticket_id}/reply', 404, helper, {'text': 'Out of scope'})
+        self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 0)
         self.call('PUT', access, 204, owner, {'tags': ['account']})
         self.call('PUT', f'/support/{ticket_id}/tag', 404, helper, {'tag': 'bug'})
+        self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 1)
+        self.call('PUT', settings, 204, owner, {'enabled': False})
+        self.call('PUT', access, 204, owner, {'tags': ['account']})
         self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 0)
-        self.call('PUT', settings, 204, owner, {'enabled': True})
+        self.call('PUT', access, 204, owner, {'tags': ['account', 'tasks']})
         self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 1)
         self.assertEqual(self.call('GET', '/support', 200, other)[0]['tickets'], [])
         ticket = self.call('GET', '/support', 200, helper)[0]['tickets'][0]

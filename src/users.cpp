@@ -536,6 +536,21 @@ bool UserStore::setSupportTags(const std::string& path, int actor, int admin, co
     if (!getLogin(admin, login)) return false;
     auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
     execSql(db.get(), "BEGIN IMMEDIATE");
+    auto previous = prepare(db.get(), "SELECT 1 FROM support_tags WHERE user_id = ? AND tag = ?");
+    bool added = false;
+    for (const auto& tag : tags) {
+        sqlCheck(db.get(), sqlite3_bind_int(previous.get(), 1, admin));
+        sqlCheck(db.get(), sqlite3_bind_text(previous.get(), 2, tag.c_str(), -1, SQLITE_TRANSIENT));
+        const int rc = sqlite3_step(previous.get());
+        if (rc == SQLITE_DONE) added = true;
+        else sqlCheck(db.get(), rc, SQLITE_ROW);
+        sqlCheck(db.get(), sqlite3_reset(previous.get()));
+    }
+    if (added) {
+        auto watcher = prepare(db.get(), "INSERT OR IGNORE INTO support_watchers VALUES (?)");
+        sqlCheck(db.get(), sqlite3_bind_int(watcher.get(), 1, admin));
+        sqlCheck(db.get(), sqlite3_step(watcher.get()), SQLITE_DONE);
+    }
     auto clear = prepare(db.get(), "DELETE FROM support_tags WHERE user_id = ?");
     sqlCheck(db.get(), sqlite3_bind_int(clear.get(), 1, admin));
     sqlCheck(db.get(), sqlite3_step(clear.get()), SQLITE_DONE);

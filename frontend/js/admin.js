@@ -84,13 +84,13 @@ export function filterAdmins() {
           checkbox.disabled = false;
         }
       });
-      row.append(setting, supportTagSettings(user));
+      row.append(setting, supportTagSettings(user, checkbox));
     }
     list.append(row);
   }
 }
 
-function supportTagSettings(user) {
+function supportTagSettings(user, notifications) {
   const form = document.createElement('form');
   const fields = document.createElement('fieldset');
   fields.className = 'admin-support-tags';
@@ -108,6 +108,12 @@ function supportTagSettings(user) {
     fields.append(label);
     return checkbox;
   });
+  const addsCategory = () => checkboxes.some(box => box.checked && !(user.supportTags ?? []).includes(box.value));
+  fields.addEventListener('change', () => {
+    if (busy) return;
+    notifications.checked = addsCategory() || Boolean(user.supportNotifications);
+    notifications.disabled = addsCategory();
+  });
   const save = document.createElement('button');
   save.className = 'btn';
   save.textContent = 'Сохранить доступ';
@@ -123,10 +129,7 @@ function supportTagSettings(user) {
     try {
       await api.admin.supportTags(user.id, tags);
       if (token !== version) return;
-      user.supportTags = tags;
-      $('admin-status').textContent = `Доступ для ${user.login} обновлён.`;
-      busy = false;
-      filterAdmins();
+      await renderAdmins(`Доступ для ${user.login} обновлён.`);
     } catch (error) {
       if (token === version) $('admin-status').textContent = error.message;
     } finally {
