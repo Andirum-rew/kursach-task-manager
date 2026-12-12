@@ -113,7 +113,7 @@ export async function renderSupport(message = '') {
   $('support-no-results').hidden = true;
   $('support-audit').hidden = true;
   try {
-    const { tickets, staff, pending, tags, audit } = await support.list();
+    const { tickets, staff, pending, tags, audit, assignees } = await support.list();
     if (token !== version) return;
     badge(pending);
     const category = $('support-tag');
@@ -131,12 +131,37 @@ export async function renderSupport(message = '') {
       row.dataset.login = ticket.login.toLowerCase();
       row.dataset.tag = ticket.tag ?? '';
       row.append(element('h2', `№${ticket.id} · ${ticket.login} · ${supportTagLabel(ticket.tag)}`), element('p', ticket.text));
-      if (staff) row.append(retagForm(ticket, tags));
+      if (staff) {
+        row.append(retagForm(ticket, tags));
+        row.append(element('p', `Ответственный: ${ticket.assignee || 'не назначен'}`));
+        if (Array.isArray(assignees)) {
+          const assignment = document.createElement('form');
+          assignment.className = 'form';
+          const label = element('label', 'Назначить администратора');
+          label.className = 'field';
+          const select = document.createElement('select');
+          select.append(new Option('Без ответственного', '0'));
+          for (const admin of assignees.filter(admin => admin.tags.includes(ticket.tag))) {
+            select.append(new Option(admin.login, String(admin.id)));
+          }
+          select.value = String(ticket.assignedTo || 0);
+          label.append(select);
+          const save = element('button', 'Сохранить назначение');
+          save.className = 'btn';
+          assignment.append(label, save);
+          assignment.addEventListener('submit', async event => {
+            event.preventDefault();
+            await sendMessage(assignment, () => support.assign(ticket.id, Number(select.value)), 'Назначение обновлено.');
+          });
+          row.append(assignment);
+        }
+      }
       if (ticket.reply) {
         row.append(element('strong', 'Ответ поддержки'), element('p', ticket.reply));
       } else if (!staff) {
         row.append(element('strong', 'Ожидает ответа'));
-      } else {
+      }
+      if (staff) {
         const form = document.createElement('form');
         form.className = 'form';
         const label = element('label', 'Ответ пользователю');
