@@ -100,6 +100,8 @@ public:
         std::string text;
         std::string reply;
         std::string tag;
+        int assignedTo;
+        std::string assignee;
     };
     struct SupportAudit {
         std::string actor, action, at;
@@ -112,6 +114,7 @@ public:
     void createTicket(const std::string& path, int userId, const std::string& text, const std::string& tag) const;
     std::vector<Ticket> listTickets(const std::string& path, int userId, int scopedAdmin) const;
     bool changeTicket(const std::string& path, int ticketId, int actor, bool owner, bool retag, const std::string& value) const;
+    bool assignTicket(const std::string& path, int ticketId, int actor, int admin) const;
     bool setSupportTags(const std::string& path, int actor, int admin, const std::vector<std::string>& tags) const;
     std::vector<std::string> supportTags(const std::string& path, int admin) const;
     std::vector<SupportAudit> supportAudit(const std::string& path) const;

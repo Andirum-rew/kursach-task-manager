@@ -124,8 +124,14 @@ class AdminApiTest(unittest.TestCase):
         ticket = self.call('GET', '/support', 200, helper)[0]['tickets'][0]
         reply = f'/support/{ticket["id"]}/reply'
         self.call('PUT', reply, 403, other, {'text': 'Not allowed'})
+        assignment = f'/support/{ticket_id}/assignee'
+        self.call('PUT', assignment, 403, helper, {'adminId': admin_id})
+        self.call('PUT', assignment, 204, owner, {'adminId': admin_id})
+        self.assertEqual(self.call('GET', '/support', 200, helper)[0]['tickets'][0]['assignee'], 'Helper')
+        self.assertNotIn('assignee', self.call('GET', '/support', 200, customer)[0]['tickets'][0])
         self.call('PUT', reply, 204, helper, {'text': 'Solved'})
-        self.assertEqual(self.call('GET', '/support', 200, customer)[0]['tickets'][0]['reply'], 'Solved')
+        self.call('PUT', reply, 204, helper, {'text': 'Follow-up'})
+        self.assertEqual(self.call('GET', '/support', 200, customer)[0]['tickets'][0]['reply'], 'Solved\n\nFollow-up')
         self.assertEqual(self.call('GET', '/support?count=1', 200, helper)[0]['pending'], 0)
         self.assertNotIn('audit', self.call('GET', '/support', 200, helper)[0])
         audit = self.call('GET', '/support', 200, owner)[0]['audit']

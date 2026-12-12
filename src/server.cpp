@@ -246,6 +246,7 @@ public:
         svr.Get("/api/support", [this](const httplib::Request& r, httplib::Response& s) { handleSupportList(r, s); });
         svr.Post("/api/support", [this](const httplib::Request& r, httplib::Response& s) { handleSupportMessage(r, s, false); });
         svr.Put(R"(/api/support/(\d+)/reply)", [this](const httplib::Request& r, httplib::Response& s) { handleSupportMessage(r, s, true); });
+        svr.Put(R"(/api/support/(\d+)/assignee)", [this](const httplib::Request& r, httplib::Response& s) { handleAssignee(r, s); });
         svr.Put(R"(/api/support/(\d+)/tag)", [this](const httplib::Request& r, httplib::Response& s) { handleTicketTag(r, s); });
         svr.Put(R"(/api/admin/users/(\d+)/support-tags)", [this](const httplib::Request& r, httplib::Response& s) { handleSupportTags(r, s); });
         svr.Put(R"(/api/admin/users/(\d+)/support)", [this](const httplib::Request& r, httplib::Response& s) { handleSupportSettings(r, s); });
@@ -507,6 +508,23 @@ private:
         res.status = 204;
     }
 
+    void handleAssignee(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int actor = 0;
+        if (!authenticate(req, res, actor)) return;
+        if (actor != ownerId_) { sendError(res, 403, "FORBIDDEN", "Ответственного назначает владелец."); return; }
+        const auto data = json::parse(req.body, nullptr, false);
+        int admin = 0;
+        if (!data.is_object() || !data.contains("adminId") || !data["adminId"].is_number_integer() ||
+            !parseInt(data["adminId"].dump(), admin)) {
+            sendValidation(res, "Укажите ID администратора или 0, чтобы снять назначение."); return;
+        }
+        if (!users_.assignTicket(usersFile(), pathId(req), actor, admin)) {
+            sendNotFound(res, "Обращение не найдено или у администратора нет доступа к категории."); return;
+        }
+        res.status = 204;
+    }
+
     void handleTicketTag(const httplib::Request& req, httplib::Response& res) {
         std::lock_guard<std::mutex> lock(adminRolesMutex_);
         int actor = 0;
@@ -536,10 +554,18 @@ private:
         auto tickets = json::array();
         for (const auto& ticket : users_.listTickets(usersFile(), staff ? 0 : id, scopedAdmin)) {
             tickets.push_back({{"id", ticket.id}, {"login", ticket.login}, {"text", ticket.text}, {"reply", ticket.reply}, {"tag", ticket.tag}});
+            if (staff) {
+                tickets.back()["assignedTo"] = ticket.assignedTo;
+                tickets.back()["assignee"] = ticket.assignee;
+            }
         }
         json body = {{"tickets", tickets}, {"staff", staff}, {"pending", pending},
                      {"tags", scopedAdmin ? users_.supportTags(usersFile(), scopedAdmin) : ticketTags()}};
         if (id == ownerId_) {
+            body["assignees"] = json::array();
+            for (const auto& account : users_.listAccounts(usersFile())) {
+                if (account.admin) body["assignees"].push_back({{"id", account.id}, {"login", account.login}, {"tags", users_.supportTags(usersFile(), account.id)}});
+            }
             body["audit"] = json::array();
             for (const auto& entry : users_.supportAudit(usersFile())) {
                 body["audit"].push_back({{"actor", entry.actor}, {"action", entry.action}, {"ticketId", entry.ticketId}, {"at", entry.at}});

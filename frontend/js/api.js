@@ -81,6 +81,7 @@ export const support = {
   send: (text, tag) => request('POST', '/api/support', { body: { text, tag } }),
   retag: (id, tag) => request('PUT', `/api/support/${id}/tag`, { body: { tag } }),
   reply: (id, text) => request('PUT', `/api/support/${id}/reply`, { body: { text } }),
+  assign: (id, adminId) => request('PUT', `/api/support/${id}/assignee`, { body: { adminId } }),
 };
 
 export const tasks = {
