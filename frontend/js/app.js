@@ -1,65 +1,139 @@
-'use strict';
-let allTasks = [];
-let visibleRequest = 0;
-let dataRequest = 0;
-const showError = text => message($('notice'), text, true);
-async function loadVisible() {
-  const request = ++visibleRequest;
-  const list = $('tasks-list');
-  list.setAttribute('aria-busy', 'true');
-  list.replaceChildren(element('p', 'Загрузка задач…', 'empty'));
-  $('tasks-count').textContent = '';
+// Точка входа: проверка сессии, переключение разделов, общая перезагрузка данных.
+import * as api from './api.js';
+import { state, setRefresh, setSwitchView } from './state.js';
+import { $, toast } from './utils.js';
+import { initAuth, showAuth } from './auth.js';
+import { initFilters } from './filters.js';
+import { initTags, renderTags } from './tags.js';
+import { initTasks, loadVisible } from './tasks.js';
+import { initDependencies, renderDeps } from './dependencies.js';
+import { initStats, renderStats } from './statistics.js';
+import { initImport } from './import.js';
+import { renderAdmins, updateAdminAccess } from './admin.js';
+
+let started = false;
+let refreshToken = 0;
+
+// Загружает все задачи и перерисовывает то, что сейчас видно.
+async function refreshAll() {
+  const token = ++refreshToken;
   try {
-    const query = taskQuery();
-    if (query.deadlineFrom && query.deadlineTo && query.deadlineFrom > query.deadlineTo) throw new Error('Начало периода не может быть позже его окончания.');
-    if (query.priorityMin && query.priorityMax && Number(query.priorityMin) > Number(query.priorityMax)) throw new Error('Проверьте диапазон приоритетов.');
-    const tasks = await taskApi.list(query);
-    if (request === visibleRequest) {
-      renderTasks(tasks);
-      if (Number.isFinite(tasks.elapsedMs)) $('tasks-count').textContent += ` · ${tasks.elapsedMs.toFixed(2)} мс`;
+    const { data } = await api.tasks.list({});
+    if (token !== refreshToken) return;
+    state.all = data;
+  } catch (error) {
+    if (error.status !== 401) toast(error.message, { error: true });
+    return;
+  }
+  renderTags();
+  const jobs = [loadVisible()];
+  if (state.view === 'deps') jobs.push(renderDeps());
+  if (state.view === 'stats') jobs.push(renderStats());
+  await Promise.all(jobs);
+}
+
+function switchView(name) {
+  state.view = name;
+  for (const button of document.querySelectorAll('.nav-item')) {
+    if (button.dataset.view === name) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  for (const section of document.querySelectorAll('.view')) section.hidden = section.id !== `view-${name}`;
+  $(`title-${name}`).focus({ preventScroll: true });
+  window.scrollTo({ top: 0 });
+  if (name === 'deps') renderDeps();
+  if (name === 'stats') renderStats();
+  if (name === 'admin') renderAdmins();
+}
+
+async function saveAccount(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = $('account-status');
+  const save = $('account-save');
+  const login = $('account-login').value.trim();
+  const password = $('account-password').value;
+  if (password !== $('account-confirm').value) {
+    status.textContent = 'Новые пароли не совпадают.';
+    return;
+  }
+  if (!login && !password) {
+    status.textContent = 'Укажи новый логин или пароль.';
+    return;
+  }
+  save.disabled = true;
+  status.textContent = '';
+  try {
+    await api.auth.update({ currentPassword: $('account-current').value,
+      ...(login ? { login } : {}), ...(password ? { password } : {}) });
+    form.reset();
+    if (password) {
+      leaveApp('Пароль изменён. Войди снова.');
+    } else if (state.user) {
+      state.user.login = login;
+      $('user-login').textContent = login;
+      status.textContent = 'Логин изменён.';
     }
   } catch (error) {
-    if (request === visibleRequest) list.replaceChildren(element('p', errorText(error), 'empty danger'), button('Повторить', loadVisible));
+    status.textContent = error.message;
   } finally {
-    if (request === visibleRequest) list.setAttribute('aria-busy', 'false');
+    save.disabled = false;
   }
 }
-async function loadStatistics(request) {
-  try {
-    const stats = await taskApi.statistics();
-    if (request === dataRequest) renderMetrics(stats);
-  } catch (error) {
-    if (request === dataRequest) $('statistics').append(element('p', `Статистика сервера недоступна: ${errorText(error)}`, 'danger'));
+
+function enterApp(user) {
+  state.user = user;
+  updateAdminAccess(user);
+  $('auth').hidden = true;
+  $('app').hidden = false;
+  $('user-login').textContent = user.login;
+  if (!started) {
+    started = true;
+    initFilters();
+    initTags();
+    initTasks();
+    initDependencies();
+    initStats();
+    initImport();
+    for (const button of document.querySelectorAll('.nav-item')) {
+      button.addEventListener('click', () => switchView(button.dataset.view));
+    }
+    $('account-form').addEventListener('submit', saveAccount);
+    $('admin-refresh').addEventListener('click', () => renderAdmins());
+    $('logout').addEventListener('click', async () => {
+      try { await api.auth.logout(); } catch { /* сессия и так закончилась */ }
+      leaveApp();
+    });
   }
+  switchView('tasks');
+  refreshAll();
 }
-async function refreshAll() {
-  const request = ++dataRequest;
-  message($('notice'));
-  try {
-    const tasks = await taskApi.list();
-    if (request !== dataRequest) return;
-    allTasks = tasks;
-    renderTags();
-    renderMetrics();
-    $('top-results').replaceChildren();
-    await Promise.all([loadVisible(), ...(!$('view-dependencies').hidden ? [renderDependencies()] : []), ...(taskApi.statistics ? [loadStatistics(request)] : [])]);
-  } catch (error) {
-    if (request !== dataRequest) return;
-    showError(errorText(error));
-    $('tasks-list').setAttribute('aria-busy', 'false');
-    $('tasks-list').replaceChildren(element('p', 'Не удалось загрузить задачи.', 'empty danger'), button('Повторить', refreshAll));
-  }
+
+function leaveApp(message = '') {
+  state.user = null;
+  updateAdminAccess(null);
+  $('account-form').reset();
+  $('account-status').textContent = '';
+  state.all = [];
+  const dlg = $('task-dialog');
+  if (dlg.open) dlg.close();
+  showAuth(message);
 }
-const navButtons = [...document.querySelectorAll('nav [data-view]')];
-for (const tab of navButtons) tab.addEventListener('click', () => {
-  for (const control of navButtons) {
-    $('view-' + control.dataset.view).hidden = control !== tab;
-    if (control === tab) control.setAttribute('aria-current', 'page'); else control.removeAttribute('aria-current');
-  }
-  message($('notice'));
-  if (tab.dataset.view === 'dependencies') renderDependencies();
+
+setRefresh(refreshAll);
+setSwitchView(switchView);
+
+// Сервер ответил 401: сессия закончилась или её нет.
+window.addEventListener('tm:unauthorized', () => {
+  if (state.user) leaveApp('Сессия закончилась. Войдите снова.');
 });
-$('mode').textContent = TASK_CONFIG.apiBase ? 'Task Manager · серверный режим' : 'Task Manager · задачи сохраняются в этом браузере';
-renderTags();
-renderMetrics();
-refreshAll();
+
+initAuth(enterApp);
+
+(async function boot() {
+  try {
+    enterApp(await api.auth.me());
+  } catch (error) {
+    showAuth(error.status === 0 ? error.message : '');
+  }
+})();

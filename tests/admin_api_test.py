@@ -65,6 +65,27 @@ class AdminApiTest(unittest.TestCase):
         self.assertEqual(user['role'], role)
         return cookie
 
+    def test_change_credentials_keeps_identity_and_revokes_sessions(self):
+        self.start()
+        owner_id = self.register('Owner')
+        self.register('Other')
+        self.start('Owner')
+        first = self.login('Owner', 'owner')
+        second = self.login('Owner', 'owner')
+        self.call('PATCH', '/auth/me', 401, body={'currentPassword': 'test-password', 'login': 'Renamed'})
+        self.call('PATCH', '/auth/me', 403, first, {'currentPassword': 'wrong', 'login': 'Renamed'})
+        self.call('PATCH', '/auth/me', 409, first, {'currentPassword': 'test-password', 'login': 'oThEr'})
+        self.call('PATCH', '/auth/me', 204, first, {'currentPassword': 'test-password', 'login': 'Renamed'})
+        self.assertEqual(self.call('GET', '/auth/me', 200, first)[0],
+                         {'id': owner_id, 'login': 'Renamed', 'role': 'owner'})
+        self.call('PATCH', '/auth/me', 204, first, {'currentPassword': 'test-password', 'password': 'new-password'})
+        self.call('GET', '/auth/me', 401, first)
+        self.call('GET', '/auth/me', 401, second)
+        self.call('POST', '/auth/login', 401, body={'login': 'Renamed', 'password': 'test-password'})
+        self.start('Owner')
+        user = self.call('POST', '/auth/login', 200, body={'login': 'Renamed', 'password': 'new-password'})[0]
+        self.assertEqual(user, {'id': owner_id, 'login': 'Renamed', 'role': 'owner'})
+
     def test_owner_and_admin_can_delegate(self):
         self.start()
         owner_id = self.register('Owner')

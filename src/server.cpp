@@ -1,4 +1,4 @@
-// HTTP-сервер Task Manager (Role B). Маршруты описаны в API_CONTRACT.md и docs/openapi.yaml.
+// HTTP-сервер Velnora (Role B). Маршруты описаны в API_CONTRACT.md и docs/openapi.yaml.
 //
 // Запуск:  task_server [--port 8080] [--host 0.0.0.0] [--data data] [--web frontend] [--docs docs]
 #include "bst.h"
@@ -194,16 +194,8 @@ public:
             if (fs::exists(legacy) && !users_.loadFromFile(legacy, error)) return false;
             if (!users_.saveToDatabase(usersFile(), error)) return false;
         }
-        if (!users_.initializeAdminTable(usersFile(), error)) return false;
         const char* ownerLogin = std::getenv("TASK_MANAGER_OWNER_LOGIN");
-        if (ownerLogin && *ownerLogin) {
-            ownerId_ = users_.findUserId(ownerLogin);
-            if (ownerId_ == 0) {
-                error = "Аккаунт из TASK_MANAGER_OWNER_LOGIN не найден. Сначала зарегистрируйте владельца.";
-                return false;
-            }
-        }
-        return true;
+        return users_.initializeRoles(usersFile(), ownerLogin ? ownerLogin : "", ownerId_, error);
     }
 
     void registerRoutes(httplib::Server& svr) {
@@ -226,6 +218,7 @@ public:
         svr.Post("/api/auth/login", [this](const httplib::Request& r, httplib::Response& s) { handleLogin(r, s); });
         svr.Post("/api/auth/logout", [this](const httplib::Request& r, httplib::Response& s) { handleLogout(r, s); });
         svr.Get("/api/auth/me", [this](const httplib::Request& r, httplib::Response& s) { handleMe(r, s); });
+        svr.Patch("/api/auth/me", [this](const httplib::Request& r, httplib::Response& s) { handleUpdateAccount(r, s); });
         svr.Get("/api/admin/users", [this](const httplib::Request& r, httplib::Response& s) { handleAdminList(r, s); });
         svr.Put(R"(/api/admin/users/(\d+)/admin)", [this](const httplib::Request& r, httplib::Response& s) { handleGrantAdmin(r, s); });
 
@@ -409,6 +402,33 @@ private:
         std::string login;
         users_.getLogin(userId, login);
         sendJson(res, 200, {{"id", userId}, {"login", login}, {"role", roleFor(userId)}});
+    }
+
+    void handleUpdateAccount(const httplib::Request& req, httplib::Response& res) {
+        int userId = 0;
+        if (!authenticate(req, res, userId)) return;
+        const auto data = json::parse(req.body, nullptr, false);
+        if (!data.is_object() || !data.contains("currentPassword") || !data["currentPassword"].is_string() ||
+            (!data.contains("login") && !data.contains("password")) ||
+            (data.contains("login") && !data["login"].is_string()) ||
+            (data.contains("password") && !data["password"].is_string())) {
+            sendValidation(res, "Укажите текущий пароль и новый логин или пароль.");
+            return;
+        }
+        const auto current = data["currentPassword"].get<std::string>();
+        const auto login = data.value("login", std::string{});
+        const auto password = data.value("password", std::string{});
+        std::string message;
+        const auto status = users_.updateCredentials(usersFile(), userId, current,
+            data.contains("login") ? &login : nullptr, data.contains("password") ? &password : nullptr, message);
+        if (status == AuthStatus::InvalidInput) { sendValidation(res, message); return; }
+        if (status == AuthStatus::InvalidCredentials) { sendError(res, 403, "WRONG_PASSWORD", message); return; }
+        if (status == AuthStatus::LoginTaken) { sendError(res, 409, "LOGIN_TAKEN", message); return; }
+        if (status != AuthStatus::Ok) { sendInternal(res); return; }
+        if (data.contains("password")) {
+            res.set_header("Set-Cookie", std::string(SESSION_COOKIE) + "=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
+        }
+        res.status = 204;
     }
 
     const char* roleFor(int userId) const {
@@ -936,7 +956,7 @@ int main(int argc, char** argv) {
     httplib::Server svr;
     app.registerRoutes(svr);
 
-    std::cout << "Task Manager: http://localhost:" << cfg.port << "  (данные: " << cfg.dataDir << ")\n";
+    std::cout << "Velnora: http://localhost:" << cfg.port << "  (данные: " << cfg.dataDir << ")\n";
     if (!svr.listen(cfg.host, cfg.port)) {
         std::cerr << "Не удалось запустить сервер на " << cfg.host << ":" << cfg.port
                   << " (порт занят?)\n";

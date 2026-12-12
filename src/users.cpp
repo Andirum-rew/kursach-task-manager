@@ -207,6 +207,12 @@ AuthStatus UserStore::login(const std::string& login, const std::string& passwor
 
     std::lock_guard<std::mutex> lock(mutex_);
 
+    bool unchanged = false;
+    for (const auto& user : users_) {
+        if (user.id == found.id && user.login == found.login && user.salt == found.salt &&
+            user.passwordHash == found.passwordHash) unchanged = true;
+    }
+    if (!unchanged) return AuthStatus::InvalidCredentials;
     const long long current = now();
     removeExpiredSessions(current);
 
@@ -295,24 +301,89 @@ Statement prepare(sqlite3* db, const char* sql) {
 }
 }
 
-int UserStore::findUserId(const std::string& login) const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto& user : users_) {
-        if (equalsNoCase(user.login, login)) return user.id;
-    }
-    return 0;
-}
-
-bool UserStore::initializeAdminTable(const std::string& path, std::string& error) const {
+bool UserStore::initializeRoles(const std::string& path, const std::string& ownerLogin, int& ownerId, std::string& error) const {
     try {
         auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
         sqlCheck(db.get(), sqlite3_exec(db.get(),
-            "CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY)", nullptr, nullptr, nullptr));
+            "CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY);"
+            "CREATE TABLE IF NOT EXISTS owner (slot INTEGER PRIMARY KEY CHECK(slot = 1), user_id INTEGER NOT NULL)", nullptr, nullptr, nullptr));
+        auto lookup = prepare(db.get(), "SELECT user_id FROM owner WHERE slot = 1");
+        const int rc = sqlite3_step(lookup.get());
+        if (rc == SQLITE_ROW) {
+            ownerId = sqlite3_column_int(lookup.get(), 0);
+            return true;
+        }
+        sqlCheck(db.get(), rc, SQLITE_DONE);
+        if (ownerLogin.empty()) return true;
+        auto insert = prepare(db.get(), "INSERT INTO owner SELECT 1, id FROM users WHERE login = ?");
+        sqlCheck(db.get(), sqlite3_bind_text(insert.get(), 1, ownerLogin.c_str(), -1, SQLITE_TRANSIENT));
+        sqlCheck(db.get(), sqlite3_step(insert.get()), SQLITE_DONE);
+        if (sqlite3_changes(db.get()) != 1) {
+            error = "Аккаунт из TASK_MANAGER_OWNER_LOGIN не найден. Сначала зарегистрируйте владельца.";
+            return false;
+        }
+        auto stored = prepare(db.get(), "SELECT user_id FROM owner WHERE slot = 1");
+        sqlCheck(db.get(), sqlite3_step(stored.get()), SQLITE_ROW);
+        ownerId = sqlite3_column_int(stored.get(), 0);
         return true;
     } catch (const std::exception& e) {
         error = e.what();
         return false;
     }
+}
+
+AuthStatus UserStore::updateCredentials(const std::string& path, int userId,
+                                        const std::string& currentPassword, const std::string* newLogin,
+                                        const std::string* newPassword, std::string& message) {
+    if ((!newLogin && !newPassword) || (newLogin && !validateLogin(*newLogin, message)) ||
+        (newPassword && !validatePassword(*newPassword, message))) return AuthStatus::InvalidInput;
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto& user : users_) {
+        if (user.id != userId) continue;
+        if (currentPassword.size() > 32 || !constantTimeEquals(user.passwordHash,
+                hashPassword(currentPassword, user.salt, user.iterations))) {
+            message = "Неверный текущий пароль.";
+            return AuthStatus::InvalidCredentials;
+        }
+        User updated = user;
+        if (newLogin) updated.login = *newLogin;
+        if (equalsNoCase(updated.login, newPassword ? *newPassword : currentPassword)) {
+            message = "Пароль не должен совпадать с логином.";
+            return AuthStatus::InvalidInput;
+        }
+        for (const auto& other : users_) {
+            if (other.id != userId && equalsNoCase(other.login, updated.login)) {
+                message = "Пользователь с таким логином уже существует.";
+                return AuthStatus::LoginTaken;
+            }
+        }
+        if (newPassword) {
+            updated.salt = randomHex(SALT_BYTES);
+            updated.iterations = iterations_;
+            updated.passwordHash = hashPassword(*newPassword, updated.salt, updated.iterations);
+        }
+        auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+        auto stmt = prepare(db.get(), "UPDATE users SET login = ?, salt = ?, hash = ?, iterations = ? WHERE id = ?");
+        auto bind = [&](int column, const std::string& value) {
+            sqlCheck(db.get(), sqlite3_bind_text(stmt.get(), column, value.c_str(), -1, SQLITE_TRANSIENT));
+        };
+        bind(1, updated.login);
+        bind(2, updated.salt);
+        bind(3, updated.passwordHash);
+        sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 4, updated.iterations));
+        sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 5, userId));
+        sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+        if (sqlite3_changes(db.get()) != 1) throw std::runtime_error("Account not found in database");
+        user = std::move(updated);
+        if (newPassword) {
+            for (auto it = sessions_.begin(); it != sessions_.end();) {
+                if (it->second.userId == userId) it = sessions_.erase(it);
+                else ++it;
+            }
+        }
+        return AuthStatus::Ok;
+    }
+    return AuthStatus::Unauthorized;
 }
 
 bool UserStore::isAdmin(const std::string& path, int userId) const {

@@ -1,10 +1,10 @@
 openapi: 3.0.3
 
 info:
-  title: Task Manager-Library API
+  title: Velnora API
   version: "1.2"
   description: |
-    REST API приложения Task Manager-Library: личный менеджер задач с тегами (категории библиотеки:
+    REST API приложения Velnora: личный менеджер задач с тегами (категории библиотеки:
     книги, фильмы, сериалы, игры), зависимостями между задачами и входом по логину и паролю.
 
     **Общие правила**
@@ -24,7 +24,7 @@ info:
     **Статус пунктов.** Пункты с пометкой «Предложено» расширяют исходный контракт и требуют
     согласования команды (Role B — сервер, Role G — интерфейс).
   contact:
-    name: Команда проекта Task Manager-Library
+    name: Команда проекта Velnora
 
 servers:
   - url: http://localhost:8080/api
@@ -185,6 +185,45 @@ paths:
                 login: anna
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+    patch:
+      tags: [Auth]
+      summary: Изменить логин или пароль текущего пользователя
+      description: При смене пароля все сессии пользователя завершаются.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword]
+              anyOf:
+                - required: [login]
+                - required: [password]
+              properties:
+                currentPassword:
+                  type: string
+                  format: password
+                login:
+                  type: string
+                  minLength: 3
+                  maxLength: 32
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  maxLength: 32
+      responses:
+        "204":
+          description: Аккаунт обновлён
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Неверный текущий пароль
+        "409":
+          description: Логин занят
 
   /admin/users:
     get:

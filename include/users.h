@@ -81,8 +81,10 @@ public:
     bool saveToDatabase(const std::string& path, std::string& error) const;
     bool loadFromDatabase(const std::string& path, std::string& error);
 
-    int findUserId(const std::string& login) const;
-    bool initializeAdminTable(const std::string& path, std::string& error) const;
+    bool initializeRoles(const std::string& path, const std::string& ownerLogin, int& ownerId, std::string& error) const;
+    AuthStatus updateCredentials(const std::string& path, int userId,
+                                 const std::string& currentPassword, const std::string* newLogin,
+                                 const std::string* newPassword, std::string& message);
     bool isAdmin(const std::string& path, int userId) const;
     bool grantAdmin(const std::string& path, int userId) const;
     struct Account {
