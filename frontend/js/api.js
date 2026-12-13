@@ -68,6 +68,7 @@ export const auth = {
 };
 
 export const admin = {
+  setBlocked: (id, blocked, comment = '') => request('PUT', `/api/admin/users/${id}/blocked`, { body: { blocked, comment } }),
   users: () => json(request('GET', '/api/admin/users')),
   grant: (id) => request('PUT', `/api/admin/users/${id}/admin`),
   revoke: (id) => request('DELETE', `/api/admin/users/${id}/admin`),

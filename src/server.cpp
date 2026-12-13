@@ -239,6 +239,7 @@ public:
         svr.Post("/api/auth/logout", [this](const httplib::Request& r, httplib::Response& s) { handleLogout(r, s); });
         svr.Get("/api/auth/me", [this](const httplib::Request& r, httplib::Response& s) { handleMe(r, s); });
         svr.Patch("/api/auth/me", [this](const httplib::Request& r, httplib::Response& s) { handleUpdateAccount(r, s); });
+        svr.Put(R"(/api/admin/users/(\d+)/blocked)", [this](const auto& r, auto& s) { handleBlocked(r, s); });
         svr.Get("/api/admin/users", [this](const httplib::Request& r, httplib::Response& s) { handleAdminList(r, s); });
         svr.Put(R"(/api/admin/users/(\d+)/admin)", [this](const httplib::Request& r, httplib::Response& s) { handleGrantAdmin(r, s); });
         svr.Delete(R"(/api/admin/users/(\d+)/admin)", [this](const httplib::Request& r, httplib::Response& s) { handleRevokeAdmin(r, s); });
@@ -319,7 +320,7 @@ private:
 
     bool authenticate(const httplib::Request& req, httplib::Response& res, int& userId) {
         const std::string token = sessionToken(req);
-        if (token.empty() || users_.authenticate(token, userId) != AuthStatus::Ok) {
+        if (token.empty() || users_.authenticate(token, userId) != AuthStatus::Ok || users_.blocked(usersFile(), userId)) {
             sendError(res, 401, "UNAUTHORIZED", "Требуется вход в систему.");
             return false;
         }
@@ -413,6 +414,11 @@ private:
         AuthStatus st = users_.login(login, password, token, userId, message);
         if (st != AuthStatus::Ok) {
             sendError(res, 401, "INVALID_CREDENTIALS", INVALID_CREDENTIALS_MESSAGE);
+            return;
+        }
+        if (users_.blocked(usersFile(), userId)) {
+            users_.logout(token);
+            sendError(res, 403, "ACCOUNT_BLOCKED", "Аккаунт заблокирован.");
             return;
         }
         std::string storedLogin = login;
@@ -677,6 +683,32 @@ private:
         res.status = 204;
     }
 
+    void handleBlocked(const httplib::Request& req, httplib::Response& res) {
+        std::lock_guard<std::mutex> lock(adminRolesMutex_);
+        int actor = 0;
+        if (!authenticate(req, res, actor)) return;
+        const int id = pathId(req);
+        if (id == ownerId_ || actor == id || (actor != ownerId_ &&
+            (!users_.isAdmin(usersFile(), actor) || users_.isAdmin(usersFile(), id)))) {
+            sendError(res, 403, "FORBIDDEN", "Недостаточно прав для изменения блокировки."); return;
+        }
+        std::string login;
+        if (!users_.getLogin(id, login)) { sendNotFound(res, "Пользователь не найден."); return; }
+        const auto data = json::parse(req.body, nullptr, false);
+        if (!data.is_object() || !data.contains("blocked") || !data["blocked"].is_boolean()) {
+            sendValidation(res, "Укажите статус блокировки."); return;
+        }
+        if (data.contains("comment") && !data["comment"].is_string()) {
+            sendValidation(res, "Комментарий должен быть строкой."); return;
+        }
+        const auto comment = data.value("comment", std::string{});
+        if (comment.size() > 2000 || comment.find('\0') != std::string::npos) {
+            sendValidation(res, "Комментарий слишком длинный или содержит недопустимый символ."); return;
+        }
+        users_.setBlocked(usersFile(), id, data["blocked"].get<bool>(), comment);
+        res.status = 204;
+    }
+
     void handleAdminList(const httplib::Request& req, httplib::Response& res) {
         int actor = 0;
         if (!authenticate(req, res, actor)) return;
@@ -689,6 +721,10 @@ private:
         for (const auto& account : users_.listAccounts(usersFile())) {
             accounts.push_back({{"id", account.id}, {"login", account.login},
                                 {"role", account.id == ownerId_ ? "owner" : account.admin ? "admin" : "user"}});
+            accounts.back()["blocked"] = users_.blocked(usersFile(), account.id);
+            if (accounts.back()["blocked"] == true && (sessionIsOwner || !account.admin)) {
+                accounts.back()["blockComment"] = users_.blockComment(usersFile(), account.id);
+            }
             if (sessionIsOwner) {
                 accounts.back()["analytics"] = account.admin && users_.analyticsAccess(usersFile(), account.id);
                 accounts.back()["supportNotifications"] = account.supportNotifications;

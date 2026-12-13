@@ -57,7 +57,7 @@ bool isHex(const std::string& text, std::size_t expectedLength) {
 // Проверка логина и пароля
 // --------------------------------------------------
 
-bool validateLogin(const std::string& login, std::string& error) {
+static bool validateLoginFormat(const std::string& login, std::string& error) {
     const std::size_t length = login.size();
 
     if (length < 3 || length > 32) {
@@ -72,6 +72,29 @@ bool validateLogin(const std::string& login, std::string& error) {
         }
     }
 
+    if (!isAlphanumeric(login.front())) { error = "Логин должен начинаться с буквы или цифры."; return false; }
+    error.clear();
+    return true;
+}
+
+bool validateLogin(const std::string& login, std::string& error) {
+    if (!validateLoginFormat(login, error)) return false;
+    std::string normalized;
+    for (unsigned char c : login) {
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (c == '0') c = 'o';
+        if (c == '1') c = 'i';
+        if (c == '3') c = 'e';
+        if (c == '4') c = 'a';
+        if (c == '5') c = 's';
+        if (c >= 'a' && c <= 'z') normalized += static_cast<char>(c);
+    }
+    for (const std::string word : {"fuck", "shit", "bitch", "cunt", "blyat", "blyad", "suka", "huy", "hui", "khuy", "khui", "pizd", "yeban", "eblan"}) {
+        if (normalized.find(word) != std::string::npos) {
+            error = "Логин содержит недопустимое выражение.";
+            return false;
+        }
+    }
     if (!isAlphanumeric(login.front())) {
         error = "Логин должен начинаться с буквы или цифры.";
         return false;
@@ -305,6 +328,9 @@ bool UserStore::initializeRoles(const std::string& path, const std::string& owne
     try {
         auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
         sqlCheck(db.get(), sqlite3_exec(db.get(),
+            "CREATE TABLE IF NOT EXISTS blocked_users (user_id INTEGER PRIMARY KEY);"
+            "CREATE TABLE IF NOT EXISTS block_comments (user_id INTEGER PRIMARY KEY, comment TEXT NOT NULL);"
+            "CREATE TRIGGER IF NOT EXISTS clear_block_comment AFTER DELETE ON blocked_users BEGIN DELETE FROM block_comments WHERE user_id = OLD.user_id; END;"
             "CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY);"
             "CREATE TABLE IF NOT EXISTS analytics_access (user_id INTEGER PRIMARY KEY);"
             "CREATE TRIGGER IF NOT EXISTS clear_analytics_access AFTER DELETE ON admins BEGIN DELETE FROM analytics_access WHERE user_id = OLD.user_id; END;"
@@ -431,6 +457,48 @@ std::vector<int> UserStore::analyticsCounts(const std::string& path) const {
     auto stmt = prepare(db.get(), "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM support_tickets), (SELECT count(*) FROM support_tickets WHERE reply = '')");
     sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_ROW);
     return {sqlite3_column_int(stmt.get(), 0), sqlite3_column_int(stmt.get(), 1), sqlite3_column_int(stmt.get(), 2)};
+}
+
+bool UserStore::blocked(const std::string& path, int id) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT 1 FROM blocked_users WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, id));
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_ROW) return true;
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return false;
+}
+
+std::string UserStore::blockComment(const std::string& path, int id) const {
+    auto db = openUsersDb(path, SQLITE_OPEN_READONLY);
+    auto stmt = prepare(db.get(), "SELECT comment FROM block_comments WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, id));
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_ROW) return reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 0));
+    sqlCheck(db.get(), rc, SQLITE_DONE);
+    return {};
+}
+
+void UserStore::setBlocked(const std::string& path, int id, bool enabled, const std::string& comment) {
+    auto db = openUsersDb(path, SQLITE_OPEN_READWRITE);
+    sqlCheck(db.get(), sqlite3_exec(db.get(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr));
+    auto stmt = prepare(db.get(), enabled ? "INSERT OR IGNORE INTO blocked_users VALUES (?)" : "DELETE FROM blocked_users WHERE user_id = ?");
+    sqlCheck(db.get(), sqlite3_bind_int(stmt.get(), 1, id));
+    sqlCheck(db.get(), sqlite3_step(stmt.get()), SQLITE_DONE);
+    if (enabled) {
+        auto note = prepare(db.get(), "INSERT OR REPLACE INTO block_comments VALUES (?, ?)");
+        sqlCheck(db.get(), sqlite3_bind_int(note.get(), 1, id));
+        sqlCheck(db.get(), sqlite3_bind_text(note.get(), 2, comment.c_str(), -1, SQLITE_TRANSIENT));
+        sqlCheck(db.get(), sqlite3_step(note.get()), SQLITE_DONE);
+    }
+    sqlCheck(db.get(), sqlite3_exec(db.get(), "COMMIT", nullptr, nullptr, nullptr));
+    if (enabled) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto it = sessions_.begin(); it != sessions_.end();) {
+            if (it->second.userId == id) it = sessions_.erase(it);
+            else ++it;
+        }
+    }
 }
 
 bool UserStore::isAdmin(const std::string& path, int userId) const {
@@ -794,7 +862,7 @@ bool UserStore::loadRecords(std::istream& file, std::string& error) {
             std::string loginError;
 
             if (user.id <= 0 || user.iterations < 1 ||
-                !validateLogin(user.login, loginError) ||
+                !validateLoginFormat(user.login, loginError) ||
                 !isHex(user.salt, SALT_BYTES * 2) ||
                 !isHex(user.passwordHash, HASH_BYTES * 2)) {
                 error = "Некорректные данные пользователя в файле.";
