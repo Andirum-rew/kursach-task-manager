@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="600 0 360 300" preserveAspectRatio="none">
+<defs><linearGradient id="sea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#244959"/><stop offset="1" stop-color="#132936"/></linearGradient></defs>
+<path fill="url(#sea)" d="M0 0h960v300H0z"/>
+<path fill="#46616e" d="M960 0H601c31 51 117 22 146 70 24 41-36 53-22 93 15 44 118 7 142 56 16 32-11 61-41 81h134z"/>
+<path fill="#58adb9" d="M960 0H678c40 23 123 6 136 62 10 45-68 54-45 91 25 40 119-6 153 42 24 33-2 79-34 105h72z"/>
+<path fill="#a1dce2" d="M960 0H775c28 13 81 24 82 63 2 41-63 56-47 81 19 31 111-20 150 29z"/>
+<path fill="#e1f7f8" d="M960 0h-99c15 18 41 32 39 62-2 28-29 43-41 61-7 12 21 7 39 3 25-5 41-5 62 4z"/>
+<path fill="#315565" d="M0 224c79-18 101 53 175 45 34-4 58-30 87-24 38 9 21 44 107 55H0z"/>
+<path fill="#75c2cb" d="M0 257c77-13 120 45 217 43H0z"/>
+<path fill="none" stroke="#bbecf0" stroke-linecap="round" opacity=".64" d="M640 42c32 15 68 6 84 24m4 120c25 19 63 5 96 6m80 28c3 22-7 43-22 58M42 244c48-1 83 31 124 36"/>
+<g fill="#c5edf1"><path d="M700 86c-14-7-34-4-29 3 5 7 40 4 29-3zM799 224c-10-12-34-15-32-3 2 10 39 11 32 3z"/><circle cx="663" cy="106" r="2"/><circle cx="733" cy="211" r="3"/><circle cx="816" cy="239" r="2"/></g></svg>
