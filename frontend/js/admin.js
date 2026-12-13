@@ -23,7 +23,7 @@ export function filterAdmins() {
   list.replaceChildren();
   const query = $('admin-search').value.trim().toLowerCase();
   const role = $('admin-role').value;
-  const filtered = accounts.filter(user => (!role || role === user.role) && user.login.toLowerCase().includes(query));
+  const filtered = accounts.filter(user => ($('admin-show-blocked').checked || !user.blocked) && (!role || role === user.role) && user.login.toLowerCase().includes(query));
   const count = role => accounts.filter(user => user.role === role).length;
   $('admin-summary').textContent = `Всего: ${accounts.length} · Владельцев: ${count('owner')} · Администраторов: ${count('admin')} · Пользователей: ${count('user')}`;
   if (!filtered.length) {
@@ -36,6 +36,30 @@ export function filterAdmins() {
     const label = document.createElement('span');
     label.textContent = `${user.login} — ${roles[user.role]}`;
     row.append(label);
+    if (user.blocked) label.append(' · Заблокирован');
+    if (user.blockComment) {
+      const note = document.createElement('p');
+      note.className = 'block-comment';
+      note.textContent = `Причина: ${user.blockComment}`;
+      label.append(note);
+    }
+    if (user.role !== 'owner' && (state.user?.role === 'owner' || user.role === 'user')) {
+      const block = document.createElement('button');
+      block.type = 'button';
+      block.className = 'btn';
+      block.textContent = user.blocked ? 'Разблокировать' : 'Заблокировать';
+      block.addEventListener('click', async () => {
+        const comment = user.blocked ? '' : window.prompt(`Заблокировать ${user.login}? Комментарий (необязательно):`);
+        if (comment === null) return;
+        block.disabled = true;
+        try {
+          await api.admin.setBlocked(user.id, !user.blocked, comment.trim());
+          await renderAdmins();
+        } catch (error) { $('admin-status').textContent = error.message; }
+        finally { block.disabled = false; }
+      });
+      row.append(block);
+    }
     const revoke = user.role === 'admin' && state.user?.role === 'owner';
     if (user.role === 'user' || revoke) {
       const action = document.createElement('button');

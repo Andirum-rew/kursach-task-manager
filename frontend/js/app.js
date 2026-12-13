@@ -135,6 +135,7 @@ function enterApp(user) {
     $('account-form').addEventListener('submit', saveAccount);
     $('admin-refresh').addEventListener('click', () => renderAdmins());
     $('admin-search').addEventListener('input', filterAdmins);
+    $('admin-show-blocked').addEventListener('change', filterAdmins);
     $('admin-role').addEventListener('change', filterAdmins);
     $('logout').addEventListener('click', async () => {
       try { await api.auth.logout(); } catch { /* сессия и так закончилась */ }

@@ -171,7 +171,7 @@ class AdminApiTest(unittest.TestCase):
         self.assertEqual({account['login']: account['role'] for account in accounts},
                          {'Owner': 'owner', 'First': 'admin', 'Second': 'admin', 'Third': 'admin'})
         for account in accounts:
-            self.assertEqual(set(account), {'id', 'login', 'role'})
+            self.assertEqual(set(account), {'id', 'login', 'role', 'blocked'})
         self.start('Owner')
         self.login('First', 'admin')
         self.login('Second', 'admin')

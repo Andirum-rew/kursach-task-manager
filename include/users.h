@@ -88,6 +88,9 @@ public:
     bool analyticsAccess(const std::string&, int) const;
     void setAnalyticsAccess(const std::string&, int, bool) const;
     std::vector<int> analyticsCounts(const std::string&) const;
+    bool blocked(const std::string&, int) const;
+    std::string blockComment(const std::string&, int) const;
+    void setBlocked(const std::string&, int, bool, const std::string&);
     bool isAdmin(const std::string& path, int userId) const;
     bool grantAdmin(const std::string& path, int userId) const;
     bool revokeAdmin(const std::string& path, int userId) const;
