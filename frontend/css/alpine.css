@@ -1,0 +1,75 @@
+:root {
+  --paper: #e8efed; --paper-deep: #dce7e3; --sheet: #f7faf8;
+  --ink: #162d31; --ink-soft: #425d60; --line: #c4d5d0; --line-strong: #8ca9a4;
+  --violet: #216568; --violet-deep: #164c50; --violet-ink: #15373d; --lilac: #b5d9cd; --mark: #f2d894;
+  --font-display: Georgia, 'Times New Roman', serif;
+}
+:root[data-theme="dark"] {
+  --paper: #132528; --paper-deep: #1b3134; --sheet: #20383b;
+  --ink: #eff7f1; --ink-soft: #b4ccc8; --line: #3a5356; --line-strong: #658781;
+  --violet: #9ed2c5; --violet-deep: #235d61; --violet-ink: #102b30; --lilac: #a5cfc3;
+}
+.auth {
+  position: relative; isolation: isolate; max-width: none; min-height: 100svh; margin: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 26rem);
+  gap: 3rem; padding: 4rem max(5%, calc((100% - 74rem) / 2));
+  background: linear-gradient(105deg, #18343de8, #315a6260 64%, #17323c88), url('../assets/alpine.jpg') center 52% / cover no-repeat;
+}
+.auth-art { max-width: none; width: 100%; justify-self: start; color: #f4f8ed; }
+.auth-art svg { display: none; }
+.auth-wordmark { font: italic 5.8rem/.96 Georgia, serif; letter-spacing: 0; }
+.auth-kicker { display: block; margin-top: 1.25rem; font-size: 1rem; }
+.auth-panel { background: var(--sheet); border-color: var(--line); border-radius: 8px; box-shadow: 0 18px 55px #10283040; }
+.auth-title { font-size: 2.35rem; letter-spacing: 0; }
+.auth-title br { display: none; }
+.rail { background: linear-gradient(#102d36ed, #102d36fa), url('../assets/alpine.jpg') 45% center / cover; }
+.rail .brand { font-size: 1.7rem; font-style: italic; }
+.rail .link-btn, .nav-item { color: #c9ded9; }
+.view-title { font-size: 2.35rem; letter-spacing: 0; }
+.view-head { padding-bottom: .9rem; border-bottom: 1px solid var(--line); }
+.more-grid, .drop { background: var(--paper-deep); }
+[data-theme="dark"] .btn-primary { background: #28696a; border-color: #28696a; }
+[data-theme="dark"] .btn-primary:hover:not(:disabled) { background: #20585a; }
+.p1 { background: #18494f; color: white; }
+.p2 { background: #28646a; color: white; }
+.p3 { background: #9ec6bf; }
+.p4 { background: #bfd9d1; }
+.p5 { background: #e2eee7; }
+body:has(.auth:not([hidden])) { padding-bottom: 0; }
+.auth {
+  grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 1fr);
+  grid-template-rows: 1fr;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  background: var(--sheet);
+}
+.auth-art {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 4rem;
+  background: linear-gradient(0deg, #102b35e8, transparent 65%), url('../assets/alpine.jpg') center / cover;
+}
+.auth-panel {
+  align-self: center;
+  justify-self: center;
+  width: min(100% - 3rem, 24rem);
+  min-width: 0;
+  padding: 2rem 0;
+  border: 0;
+  box-shadow: none;
+}
+.auth-panel .brand { display: none; }
+.auth-title { font-size: 2rem; overflow-wrap: anywhere; }
+.auth-panel .seg { display: flex; width: 100%; padding: 4px; gap: 4px; background: var(--paper-deep); }
+.auth-panel .seg button { flex: 1; min-width: 0; color: var(--ink-soft); padding-inline: .35rem; }
+.auth-panel .seg button[aria-selected="true"] { color: var(--sheet); background: var(--ink); border-color: transparent; }
+@media (max-width: 46rem) {
+  .auth { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; align-content: start; }
+  .auth-art { min-height: 13rem; padding: 2rem 1rem; }
+  .auth-wordmark { font-size: 3.8rem; }
+  .auth-kicker { margin-top: .6rem; }
+  .auth-panel { align-self: start; padding-bottom: 4.5rem; }
+  .auth-title, .view-title { font-size: 1.8rem; }
+}

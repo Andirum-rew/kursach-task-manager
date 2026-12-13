@@ -1,0 +1,6 @@
+[
+  { "id": 901, "name": "Прочитать «Гиперион»", "priority": 2, "status": false, "deadline": "2027-01-20", "tags": ["Книги", "Фантастика"] },
+  { "id": 902, "name": "Посмотреть «Прибытие»", "priority": 1, "status": true, "deadline": "2027-01-12", "tags": ["Фильмы", "Фантастика"] },
+  { "id": 903, "name": "Пройти Portal 2", "priority": 4, "status": false, "deadline": "2027-02-01", "tags": ["Игры"] },
+  { "id": 904, "name": "Досмотреть «Тьму»", "priority": 3, "status": false, "deadline": "2027-01-30", "tags": ["Сериалы"] }
+]

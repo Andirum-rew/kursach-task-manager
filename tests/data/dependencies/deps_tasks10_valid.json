@@ -1,0 +1,14 @@
+[
+  {
+    "taskId": 3,
+    "dependsOn": 5
+  },
+  {
+    "taskId": 3,
+    "dependsOn": 8
+  },
+  {
+    "taskId": 5,
+    "dependsOn": 9
+  }
+]
